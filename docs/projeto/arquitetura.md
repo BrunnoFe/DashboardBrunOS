@@ -39,6 +39,7 @@ Um binário estático serve a API (`/api/*`) e a interface (`/`, `go:embed`).
 | `BRUNOS_ALLOW_PUBLIC_SETUP` | `false` | primeira execução só aceita IP privado/Tailscale |
 | `BRUNOS_TRUSTED_PROXIES` | Traefik do Runtipi | de quem vale `X-Forwarded-For/-Proto` |
 | `BRUNOS_HOSTS` | — | nomes de endereço aceitos a mais |
+| `BRUNOS_SERVER_ADDR` | — | endereço fixo para chegar ao servidor (passa por cima do Endereço automático) |
 
 Subcomando `brunos healthcheck` (usado pelo `HEALTHCHECK` da imagem).
 
@@ -51,6 +52,9 @@ Subcomando `brunos healthcheck` (usado pelo `HEALTHCHECK` da imagem).
 - `guard.go`: proxies confiáveis e `hostCheck` (421 para nomes de fora: aceita IPs, nomes sem ponto,
   `.local .lan .home .internal .home.arpa .localdomain .localhost .ts.net`, o domínio do Runtipi, os do app
   `brunos`, a preferência `allowedHosts` e `BRUNOS_HOSTS`).
+- `serveraddr.go`: Endereço automático (decisão 75). Corrige as informações do Runtipi (`internalIp` = IP
+  atual, `runtipiIp`, `ipStale`, `Reach` interno), avisa no sino quando o IP do Runtipi fica velho e faz, uma
+  vez ao ligar, a conversão para o automático (integrações, `power.json`, `termConnections`).
 - `limits.go`: prazo do corpo dos pedidos (anda junto com os dados nos envios), prazo de escrita nos SSE e
   teto de conexões. `web/web.go`: estáticos com gzip e ETag; rota desconhecida cai no SPA.
 
@@ -62,6 +66,9 @@ Subcomando `brunos healthcheck` (usado pelo `HEALTHCHECK` da imagem).
 - `secret`: chave de arquivo + AES-256-GCM, só para credenciais de integrações.
 - `termkey`: Chave do Terminal cifrada pela senha; aberta por Sessão só na memória; `Rekey` ao trocar a senha.
 - `sshknown`: TOFU compartilhado (uma instância por arquivo); segue a ordem do OpenSSH (ED25519 primeiro).
+  No automático, a chave do servidor fica em `servidor-automatico:porta` e a conexão tenta os `AutoHosts`.
+- `hostaddr`: Endereço automático. A cada 2 min: portão do Docker (`/proc/net/route`, conferido na porta do
+  Traefik) = `Reach`; IP para onde o domínio local aponta = `Current`; `Named` = o atual, senão `Reach`.
 - `terminal`: até 4 Abas, 12 aberturas/min, buffers de 256 KB para reabrir (`replay=1`). Aba pertence à
   Sessão que abriu; sem leitor, confere com `ps` se algo roda e fecha após `termIdleMin` (padrão 15, 0 =
   nunca); Bloqueio não fecha; aviso `terminal-done`.

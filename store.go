@@ -114,10 +114,10 @@ func suggestedStores(stores []runtipi.CatalogStore) []storeSuggestion {
 func (s *server) hStore(w http.ResponseWriter, r *http.Request) {
 	sc := s.updates.Snapshot().Script
 	frame := ""
-	if _, info := s.tipi.Apps(); info.Found && info.InternalIP != "" {
+	if _, info := s.tipi.Apps(); info.Found && s.namedHost(info) != "" {
 		if now := time.Now(); s.frames.Need(panelKey, "", now) {
 			ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
-			s.frames.Set(panelKey, "", framecheck.Check(ctx, framecheck.Client, info.InternalIP, info.Port), now)
+			s.frames.Set(panelKey, "", framecheck.Check(ctx, framecheck.Client, s.namedHost(info), info.Port), now)
 			cancel()
 		}
 		frame = s.frames.Get(panelKey)

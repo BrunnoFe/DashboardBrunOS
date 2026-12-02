@@ -21,6 +21,7 @@ import (
 
 	"brunos/internal/events"
 	"brunos/internal/hostcmd"
+	"brunos/internal/sshknown"
 	"brunos/internal/store"
 )
 
@@ -63,6 +64,10 @@ type Config struct {
 	// e reaplica se o notebook esquecer (alguns zeram ao reiniciar). 0 / "" = não mexe.
 	ChargeLimit   int    `json:"chargeLimit"`   // 50..95 (limite contínuo)
 	ChargeProtect string `json:"chargeProtect"` // "on" | "off" (proteção liga/desliga)
+	// Auto: Endereço automático (0.40.0, decisão 75): o SSH acha o servidor sozinho; Host fica só como o
+	// nome da última vez. AddrVersion 1 = a conversão única para o automático já rodou.
+	Auto        bool `json:"auto,omitempty"`
+	AddrVersion int  `json:"addrVersion,omitempty"`
 }
 
 // NeedsUpdate diz se o servidor foi configurado com um comando antigo que precisa ser trocado.
@@ -72,8 +77,39 @@ func DefaultConfig() Config {
 	return Config{Threshold: 20, GraceSec: 120, Simulate: true, Port: 22, User: hostcmd.DefaultUser}
 }
 
+// freshConfig é o padrão de uma instalação nova: já no Endereço automático. (Fica fora do DefaultConfig
+// porque um power.json antigo, sem os campos novos, herdaria o automático sem passar pela conversão.)
+func freshConfig() Config {
+	c := DefaultConfig()
+	c.Auto, c.AddrVersion = true, 1
+	return c
+}
+
 func (c Config) Target() hostcmd.Target {
-	return hostcmd.Target{Host: c.Host, Port: c.Port, User: c.User}
+	return hostcmd.Target{Host: c.Host, Port: c.Port, User: c.User, Auto: c.Auto}
+}
+
+// hasTarget: há para onde conectar (um endereço ou o automático).
+func (c Config) hasTarget() bool { return c.Target().Ready() }
+
+// MigrateAuto liga o Endereço automático uma vez só, se o endereço salvo for este servidor (self), e
+// leva junto a chave do servidor já confirmada (é a mesma máquina). Devolve se mudou.
+func (m *Monitor) MigrateAuto(self func(host string, port int) bool, adopt func(from, to string)) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	c := m.cfg
+	if c.AddrVersion >= 1 {
+		return false, nil
+	}
+	c.AddrVersion = 1
+	changed := !c.Auto && c.Host != "" && self(c.Host, c.Port)
+	if changed {
+		c.Auto = true
+		if adopt != nil {
+			adopt(sshknown.Addr(c.Host, c.Port), sshknown.Addr(sshknown.AutoName, c.Port))
+		}
+	}
+	return changed, m.writeConfigLocked(c)
 }
 
 type Outage struct {
@@ -156,7 +192,7 @@ func (m *Monitor) HostOutput(ctx context.Context, cmd string) ([]byte, error) {
 // HostOutputInput é o HostOutput mandando input pela entrada padrão (o script novo no "atualizar-script").
 func (m *Monitor) HostOutputInput(ctx context.Context, cmd string, input []byte) ([]byte, error) {
 	c := m.Config()
-	if m.runner == nil || c.Host == "" || c.TestedAt == 0 || c.HostSetup < hostcmd.SetupVersion {
+	if m.runner == nil || !c.hasTarget() || c.TestedAt == 0 || c.HostSetup < hostcmd.SetupVersion {
 		return nil, ErrHostNotReady
 	}
 	return m.runner.OutputInput(ctx, c.Target(), cmd, input)
@@ -177,9 +213,11 @@ func New(configFile, stateFile string, ev *events.Store, runner *hostcmd.Runner)
 		}
 	}
 	if configFile != "" {
-		if _, err := store.ReadJSON(configFile, &m.cfg); err != nil {
+		if found, err := store.ReadJSON(configFile, &m.cfg); err != nil {
 			slog.Warn("energia: configuração ilegível, usando o padrão", "erro", err)
 			m.cfg = DefaultConfig()
+		} else if !found {
+			m.cfg = freshConfig()
 		}
 	}
 	if stateFile != "" {
@@ -524,6 +562,15 @@ var userRe = regexp.MustCompile(`^[a-z_][a-z0-9_-]{0,31}$`)
 // HostOK valida o endereço do servidor (definido em main com a mesma regra do terminal).
 var HostOK = func(string) bool { return true }
 
+// destChanged diz se o destino do SSH mudou (pede senha e um teste novo). No automático, o nome da
+// última vez não conta: ele muda sozinho quando o IP muda.
+func (c Config) destChanged(n Config) bool {
+	if c.Auto != n.Auto || c.Port != n.Port || c.User != n.User {
+		return true
+	}
+	return !c.Auto && c.Host != n.Host
+}
+
 // SetConfig valida e grava. TestedAt é controlado pelo servidor: zera se o destino mudar.
 func (m *Monitor) SetConfig(c Config) error {
 	if c.Threshold < 5 || c.Threshold > 90 {
@@ -543,7 +590,8 @@ func (m *Monitor) SetConfig(c Config) error {
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if c.Host != m.cfg.Host || c.Port != m.cfg.Port || c.User != m.cfg.User {
+	c.AddrVersion = m.cfg.AddrVersion
+	if m.cfg.destChanged(c) {
 		c.TestedAt = 0
 	} else {
 		c.TestedAt = m.cfg.TestedAt
@@ -573,7 +621,7 @@ func (m *Monitor) MarkTested(t hostcmd.Target) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	c := m.cfg
-	c.Host, c.Port, c.User, c.TestedAt, c.HostSetup = t.Host, t.Port, t.User, m.Now().Unix(), hostcmd.SetupVersion
+	c.Host, c.Port, c.User, c.Auto, c.TestedAt, c.HostSetup = t.Host, t.Port, t.User, t.Auto, m.Now().Unix(), hostcmd.SetupVersion
 	if err := m.writeConfigLocked(c); err != nil {
 		return err
 	}

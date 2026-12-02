@@ -9,6 +9,8 @@ import (
 	"log/slog"
 	"net/http"
 	"time"
+
+	"brunos/internal/sshknown"
 )
 
 // Register liga as rotas /api/terminal/*. wrap aplica autenticação e CSRF.
@@ -255,10 +257,14 @@ func (m *Manager) hForget(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Host string `json:"host"`
 		Port int    `json:"port"`
+		Auto bool   `json:"auto"` // a chave do Endereço automático (0.40.0)
 	}
-	if err := decode(r, &body, 4<<10); err != nil || !HostRe.MatchString(body.Host) {
+	if err := decode(r, &body, 4<<10); err != nil || (!body.Auto && !HostRe.MatchString(body.Host)) {
 		writeErr(w, ErrBadRequest)
 		return
+	}
+	if body.Auto {
+		body.Host = sshknown.AutoName
 	}
 	if err := m.Forget(body.Host, body.Port); err != nil {
 		writeJSON(w, 500, map[string]string{"error": "não deu para apagar a chave guardada"})

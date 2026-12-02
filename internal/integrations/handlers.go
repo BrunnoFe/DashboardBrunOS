@@ -32,9 +32,10 @@ type Suggestion struct {
 	Name string `json:"name"`
 	URL  string `json:"url"`
 	App  string `json:"app"`
+	Auto bool   `json:"auto"` // app deste servidor: nasce no Endereço automático (0.40.0)
 }
 
-// Suggest cruza os apps do Runtipi com os Tipos conhecidos. host = IP interno do servidor.
+// Suggest cruza os apps do Runtipi com os Tipos conhecidos. host = IP atual do servidor.
 func Suggest(apps []AppRef, host string) []Suggestion {
 	out := []Suggestion{}
 	if host == "" {
@@ -49,7 +50,7 @@ func Suggest(apps []AppRef, host string) []Suggestion {
 			info := k.Info()
 			for _, rid := range info.Runtipi {
 				if id == rid || strings.HasPrefix(id, rid+"-") {
-					out = append(out, Suggestion{Kind: info.ID, Name: a.Name, URL: "http://" + host + ":" + strconv.Itoa(a.Port), App: a.ID})
+					out = append(out, Suggestion{Kind: info.ID, Name: a.Name, URL: "http://" + host + ":" + strconv.Itoa(a.Port), App: a.ID, Auto: true})
 				}
 			}
 		}

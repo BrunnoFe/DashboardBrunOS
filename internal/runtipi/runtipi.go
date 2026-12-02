@@ -53,9 +53,17 @@ type Info struct {
 	InternalIP  string `json:"internalIp"`
 	Port        int    `json:"port"`    // porta do painel do Runtipi (padrão 80)
 	SSLPort     int    `json:"sslPort"` // porta https do Traefik (padrão 443), usada no teste do Domínio
+	// Endereço automático (0.40.0, decisão 75): InternalIP passa a ser o IP atual do servidor quando ele
+	// é conhecido; RuntipiIP é o que o Runtipi guardou e IPStale avisa que os dois não batem.
+	RuntipiIP string `json:"runtipiIp,omitempty"`
+	IPStale   bool   `json:"ipStale,omitempty"`
+	Reach     string `json:"-"` // por onde o BrunOS chega ao servidor por dentro (checagens, integrações)
 }
 
 type Discoverer struct {
+	// Decorate ajusta as informações lidas (Endereço automático); chamado a cada leitura nova.
+	Decorate func(*Info)
+
 	dir  string
 	mu   sync.Mutex
 	apps []App
@@ -77,6 +85,13 @@ func (d *Discoverer) Apps() ([]App, Info) {
 		return d.apps, d.info
 	}
 	d.apps, d.info = d.scan()
+	d.info.RuntipiIP = d.info.InternalIP
+	if d.info.Reach == "" {
+		d.info.Reach = d.info.InternalIP
+	}
+	if d.Decorate != nil {
+		d.Decorate(&d.info)
+	}
 	d.at = time.Now()
 	return d.apps, d.info
 }

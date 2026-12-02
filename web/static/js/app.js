@@ -948,6 +948,7 @@ const integCtx = {
   reloadIntegrations: () => loadIntegrations(),
   openWidgets: (o) => openWidgets(o),
   openFiles: (root) => openSheet('files', $('[data-sys="files"]'), { root, path: '' }),
+  serverHost: () => serverHost(), // Endereço automático (0.40.0): o mesmo nome da Forma Porta
 };
 async function loadIntegrations() {
   try {
@@ -1871,7 +1872,7 @@ function renderSettings(body) {
         <div class="card">
           <div class="kv"><span>Sistema</span><span>${esc(info.os || '—')}</span></div>
           <div class="kv"><span>Processador</span><span title="${esc(info.cpuModel || '')}">${esc((info.cpuModel || '—').replace(/\(R\)|\(TM\)|CPU|@.*$/g, '').replace(/\s+/g, ' ').trim())}</span></div>
-          <div class="kv"><span>IP local</span><span>${esc(S.tipi.internalIp || location.hostname)}</span></div>
+          <div class="kv"><span>IP do servidor</span><span>${esc(S.tipi.internalIp || location.hostname)}</span></div>
           <div class="kv"><span>Tempo ativo</span><span data-bind="uptime">—</span></div>
           <div class="kv kv-news" data-act="news" role="button" tabindex="0" title="Ver as novidades"><span>BrunOS</span><span>${esc(S.system?.version || S.pub.version || '')} · Novidades</span></div>
         </div>
@@ -2071,7 +2072,7 @@ function deviceDialog() {
   const rows = [['Hostname', i.hostname], ['Sistema', i.os], ['Kernel', i.kernel], ['Processador', i.cpuModel], ['Núcleos', i.cores], ['Arquitetura', i.arch],
     ['Memória', sn ? fmtBytes(sn.mem.total) : ''], ['Swap', sn?.mem.swapTotal ? `${fmtBytes(sn.mem.swapUsed)} de ${fmtBytes(sn.mem.swapTotal)}` : ''],
     ['Tempo ativo', sn ? fmtDuration(sn.uptime) : ''], ['Bateria', sn?.battery ? `${sn.battery.percent}% · ${batteryStatus(sn.battery.status)}` : ''],
-    ['Ventoinha', sn?.fanRpm ? `${sn.fanRpm} RPM` : ''], ['Rede', sn?.net.ifaces?.join(', ')], ['IP (Runtipi)', S.tipi.internalIp], ['Domínio local', S.tipi.localDomain]].filter(([, v]) => v);
+    ['Ventoinha', sn?.fanRpm ? `${sn.fanRpm} RPM` : ''], ['Rede', sn?.net.ifaces?.join(', ')], ['IP do servidor', S.tipi.internalIp], ['IP do Runtipi', S.tipi.ipStale ? `${S.tipi.runtipiIp} (antigo: troque em Runtipi → Configurações)` : ''], ['Domínio local', S.tipi.localDomain]].filter(([, v]) => v);
   const sensors = (sn?.sensors || []).map((s) => `<div class="kv"><span>${esc(s.chip)} · ${esc(s.label)}</span><span>${fmt(s.value, 1)} °C</span></div>`).join('');
   openDialog(`<h2>${svg('info')}Informações do dispositivo</h2><div class="card">${rows.map(([k, v]) => `<div class="kv"><span>${k}</span><span>${esc(v)}</span></div>`).join('')}</div>
     ${sensors ? `<div class="s-group-title" style="margin-top:14px">Sensores</div><div class="card">${sensors}</div>` : ''}`, { width: 500 });

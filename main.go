@@ -38,6 +38,7 @@ import (
 	"brunos/internal/files"
 	"brunos/internal/framecheck"
 	"brunos/internal/history"
+	"brunos/internal/hostaddr"
 	"brunos/internal/hostcmd"
 	"brunos/internal/icons"
 	"brunos/internal/integrations"
@@ -154,6 +155,9 @@ type server struct {
 	elevMu sync.Mutex
 	elev   map[string]time.Time
 	hosts  hostList // nomes de endereço aceitos (guard.go)
+
+	addr  *hostaddr.Resolver // Endereço automático (0.40.0, serveraddr.go)
+	known *sshknown.Store    // chaves dos servidores SSH confirmadas (terminal e desligamento)
 }
 
 // hostsChanged faz a lista de endereços aceitos ser montada de novo no próximo pedido (preferências mudaram).
@@ -180,6 +184,7 @@ func main() {
 	}
 
 	s := &server{cfg: cfg, auth: am, tipi: runtipi.New(cfg.RuntipiDir), started: time.Now(), appmon: appmon.New(), frames: framecheck.NewCache(), domains: access.NewCache()}
+	s.setupAddr()
 
 	hostProc := ""
 	if st, err := os.Stat(cfg.HostProc); err == nil && st.IsDir() {
@@ -208,6 +213,7 @@ func main() {
 		slog.Warn("pasta ignorada", "erro", e)
 	}
 	known := sshknown.New(filepath.Join(cfg.DataDir, "known_hosts.json")) // terminal e desligamento usam o mesmo arquivo
+	s.known = known
 	s.tkey = termkey.New(filepath.Join(cfg.DataDir, "terminal_key.json"))
 	s.notes = notes.New(filepath.Join(cfg.DataDir, "notes.json"))
 	if s.icons, err = icons.New(cfg.DataDir); err != nil {
@@ -272,9 +278,12 @@ func main() {
 	// Assistente de tomadas Tuya: procura na faixa da rede do IP interno do servidor e do host da Energia
 	s.tuya = integrations.NewTuyaAssist(s.integ, filepath.Join(cfg.DataDir, "tuya-cloud.json"))
 	s.appWatch = &integrations.AppWatch{File: filepath.Join(cfg.DataDir, "integrations-seen.json"), Events: s.events, Store: s.integ.Store}
-	s.tuya.LAN = func() []string {
+	s.tuya.LAN = func() []string { // InternalIP já é o IP atual do servidor (Endereço automático, 0.40.0)
 		_, info := s.tipi.Apps()
-		return []string{info.InternalIP, s.power.Config().Host}
+		if pc := s.power.Config(); !pc.Auto { // no automático, o host salvo pode ser o IP antigo
+			return []string{info.InternalIP, pc.Host}
+		}
+		return []string{info.InternalIP}
 	}
 	// as integrações nunca falam com o proxy do Docker (por ele dá para parar e ligar containers)
 	if u, err := url.Parse(cfg.DockerHost); err == nil && u.Scheme == "tcp" && u.Hostname() != "" {
@@ -313,6 +322,8 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	go s.stats.Run(ctx)
+	go s.runAddr(ctx)          // Endereço automático: descobre a cada 2 min e converte o que tinha IP fixo (0.40.0)
+	go s.tuya.RunRelocate(ctx) // tomada Tuya que mudou de IP: procura de novo pela identificação (0.40.0)
 	go s.power.Run(ctx, s.batteryReading)
 	go s.watchDisks(ctx)
 	go s.watchApps(ctx)

@@ -260,7 +260,7 @@ const real = {
     input: (id, data) => call('POST', '/api/terminal/input', { id, data }),
     resize: (id, cols, rows) => call('POST', '/api/terminal/resize', { id, cols, rows }),
     close: (id) => call('POST', '/api/terminal/close', { id }),
-    forget: (host, port) => call('POST', '/api/terminal/forget', { host, port }),
+    forget: (host, port, auto = false) => call('POST', '/api/terminal/forget', { host, port, auto }),
     list: () => call('GET', '/api/terminal/sessions'),
     busy: (id) => call('POST', '/api/terminal/busy', { id }),
     // Abas abertas por outra Sessão (outro navegador): passam para esta com a senha do BrunOS
@@ -549,7 +549,7 @@ function makeDemo() {
   const oldSetup = location.hash === '#atualizar';
   let powerCfg = oldSetup
     ? { enabled: true, threshold: 20, graceSec: 120, simulate: false, host: '192.168.1.50', port: 22, user: 'brunos-power', testedAt: now - 86400, hostSetup: 0 }
-    : { enabled: countdown, threshold: 20, graceSec: 120, simulate: true, host: '', port: 22, user: 'brunos-power', testedAt: 0, hostSetup: 0 };
+    : { enabled: countdown, threshold: 20, graceSec: 120, simulate: true, host: '', port: 22, user: 'brunos-power', testedAt: 0, hostSetup: 0, auto: true };
   // limite de carga: #semlimite (Notebook 15), #protecao (liga/desliga) ou contínuo (padrão)
   const chargeState = location.hash === '#semlimite' || oldSetup ? { kind: 'none', model: 'Acme Notebook 15' }
     : location.hash === '#protecao' ? { kind: 'toggle', model: 'Lenovo IdeaPad 3', on: false, protect: '' }
@@ -597,7 +597,7 @@ function makeDemo() {
       alerts: [{ id: 'slow_download', name: 'Download baixo', desc: 'Avisa quando o último teste der menos que isto', metric: 'download', op: '<', default: 100, unit: 'Mb/s', level: 'aviso' }, { id: 'high_ping', name: 'Ping alto', desc: 'Avisa quando o último teste der mais que isto', metric: 'ping', op: '>', default: 100, unit: 'ms', level: 'info' }, { id: 'down', name: 'Speedtest sem responder', desc: 'Avisa quando o Speedtest Tracker para de responder', op: 'down', level: 'info', fixed: true }] },
   ];
   let demoInteg = [
-    { id: 'ag1', kind: 'adguard', name: 'AdGuard Home', url: 'http://192.168.1.50:8104', user: 'admin', hasSecret: true, interval: 60, alerts: { protection_off: { on: true } } },
+    { id: 'ag1', kind: 'adguard', name: 'AdGuard Home', url: 'http://192.168.1.50:8104', auto: true, user: 'admin', hasSecret: true, interval: 60, alerts: { protection_off: { on: true } } },
     { id: 'st1', kind: 'speedtest', name: 'Speedtest Tracker', url: 'http://192.168.1.50:8765', hasSecret: true, interval: 600, alerts: { slow_download: { on: true, value: 100 } } },
   ];
   const hourStart = Math.floor(Date.now() / 3600e3) * 3600;
@@ -668,11 +668,11 @@ function makeDemo() {
   demoInteg.push(
     { id: 'tr1', kind: 'transmission', name: 'Transmission', url: 'http://192.168.1.50:9091', hasSecret: false, interval: 30, alerts: {}, options: {} },
     { id: 'sy1', kind: 'syncthing', name: 'Syncthing', url: 'http://192.168.1.50:8384', hasSecret: true, interval: 60, alerts: { errors: { on: true } }, options: {} },
-    { id: 'nc1', kind: 'nextcloud', name: 'Nextcloud', url: 'http://192.168.1.50:8083', hasSecret: true, interval: 300, alerts: { low_space: { on: true, value: 20 } }, options: {} },
+    { id: 'nc1', kind: 'nextcloud', name: 'Nextcloud', url: 'http://192.168.1.50:8083', auto: true, hasSecret: true, interval: 300, alerts: { low_space: { on: true, value: 20 } }, options: {} },
   );
   demoInteg.push(
-    { id: 'im1', kind: 'immich', name: 'Immich', url: 'http://192.168.1.50:2283', hasSecret: true, interval: 600, alerts: {}, options: { album: 'Viagens' } },
-    { id: 'px1', kind: 'plex', name: 'Plex', url: 'http://192.168.1.50:32400', hasSecret: true, interval: 15, alerts: {}, options: {} },
+    { id: 'im1', kind: 'immich', name: 'Immich', url: 'http://192.168.1.50:2283', auto: true, hasSecret: true, interval: 600, alerts: {}, options: { album: 'Viagens' } },
+    { id: 'px1', kind: 'plex', name: 'Plex', url: 'http://192.168.1.50:32400', auto: true, hasSecret: true, interval: 15, alerts: {}, options: {} },
     { id: 'wy1', kind: 'watchyourlan', name: 'WatchYourLAN', url: 'http://192.168.1.50:8840', hasSecret: false, interval: 120, alerts: { new_device: { on: true } }, options: {} },
     { id: 'ts1', kind: 'tailscale', name: 'Tailscale', url: '', hasSecret: false, interval: 60, alerts: {}, options: {} },
   );
@@ -939,7 +939,7 @@ function makeDemo() {
         commands: ['sudo useradd --system --create-home --shell /bin/sh brunos-power', "sudo usermod -p '*' brunos-power", 'sudo install -d -m 700 -o brunos-power -g brunos-power /home/brunos-power/.ssh', ...keyCmds].join('\n'),
         updateCommands: keyCmds.join('\n') }, 200),
       test: (b) => b.trust
-        ? (() => { powerCfg = { ...powerCfg, host: b.host, port: b.port, user: b.user, testedAt: now, hostSetup: powerCfg.testedAt ? powerCfg.hostSetup : 2 }; return wait({ ok: true, config: powerCfg }, 600); })()
+        ? (() => { powerCfg = { ...powerCfg, host: b.host, port: b.port, user: b.user, auto: !!b.auto, testedAt: now, hostSetup: powerCfg.testedAt ? powerCfg.hostSetup : 2 }; return wait({ ok: true, config: powerCfg }, 600); })()
         : Promise.reject(Object.assign(new Error('servidor ainda não confirmado'), { status: 409, data: { unknownHost: true, addr: `${b.host}:${b.port || 22}`, keyType: 'ssh-ed25519', fingerprint: 'SHA256:q3J8Zf0bVx1nRk2y7Tn5mWcL0aHf9uE4sPd6GiYoXbM' } })),
     },
     streamStats(onInit, onPoint, onNotify, onMetrics) {
@@ -961,20 +961,20 @@ function makeDemo() {
       kinds: () => wait(demoKinds, 30),
       list: () => wait({ integrations: demoInteg, views: demoViews() }, 60),
       // 0.39.0: um app instalado e ainda não conectado (aparece em Integrações e no menu do app)
-      suggest: () => wait([{ kind: 'adguard', name: 'AdGuard Home', url: 'http://192.168.1.50:8104', app: 'adguard' }, { kind: 'speedtest', name: 'Speedtest Tracker', url: 'http://192.168.1.50:8765', app: 'speedtest-tracker' },
-        { kind: 'transmission', name: 'Transmission', url: 'http://192.168.1.50:9091', app: 'transmission' }, { kind: 'transmission', name: 'Transmission (VPN)', url: 'http://192.168.1.50:9092', app: 'transmission-openvpn' }], 80),
+      suggest: () => wait([{ kind: 'adguard', name: 'AdGuard Home', url: 'http://192.168.1.50:8104', app: 'adguard', auto: true }, { kind: 'speedtest', name: 'Speedtest Tracker', url: 'http://192.168.1.50:8765', app: 'speedtest-tracker', auto: true },
+        { kind: 'transmission', name: 'Transmission', url: 'http://192.168.1.50:9091', app: 'transmission', auto: true }, { kind: 'transmission', name: 'Transmission (VPN)', url: 'http://192.168.1.50:9092', app: 'transmission-openvpn', auto: true }], 80),
       add: (b) => {
         const k = demoKinds.find((x) => x.id === b.kind);
         if (!k) return Promise.reject(new Error('tipo de integração desconhecido'));
         if (!k.noUrl && !/^https?:\/\/[^/@]+/.test(b.url || '')) return Promise.reject(new Error('endereço inválido: use http:// ou https:// seguido do IP ou nome e da porta'));
-        const it = { id: Math.random().toString(16).slice(2, 14), kind: b.kind, name: b.name || k.name, url: k.noUrl ? '' : b.url.replace(/\/+$/, ''), user: b.user || '', hasSecret: !!b.secret, interval: b.interval || k.interval, alerts: b.alerts || {}, options: b.options || {} };
+        const it = { id: Math.random().toString(16).slice(2, 14), kind: b.kind, name: b.name || k.name, url: k.noUrl ? '' : b.url.replace(/\/+$/, ''), user: b.user || '', hasSecret: !!b.secret, interval: b.interval || k.interval, alerts: b.alerts || {}, options: b.options || {}, auto: !!b.auto && !k.noUrl };
         demoInteg.push(it);
         return wait(it, 200);
       },
       update: (id, b) => {
         const it = demoInteg.find((x) => x.id === id);
         if (!it) return Promise.reject(new Error('integração não encontrada'));
-        Object.assign(it, { name: b.name || it.name, url: (b.url || it.url || '').replace(/\/+$/, ''), user: b.user ?? it.user, interval: b.interval || it.interval, alerts: b.alerts || it.alerts, options: b.options || it.options || {}, hasSecret: b.secret != null ? !!b.secret : it.hasSecret });
+        Object.assign(it, { name: b.name || it.name, url: (b.url || it.url || '').replace(/\/+$/, ''), user: b.user ?? it.user, interval: b.interval || it.interval, alerts: b.alerts || it.alerts, options: b.options || it.options || {}, hasSecret: b.secret != null ? !!b.secret : it.hasSecret, auto: !!b.auto });
         return wait(it, 200);
       },
       del: (id) => { demoInteg = demoInteg.filter((x) => x.id !== id); return wait({ ok: true }, 120); },

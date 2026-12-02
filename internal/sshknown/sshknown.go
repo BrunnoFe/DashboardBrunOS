@@ -6,6 +6,7 @@
 package sshknown
 
 import (
+	"context"
 	"encoding/base64"
 	"errors"
 	"fmt"
@@ -54,6 +55,78 @@ type Store struct {
 
 func New(file string) *Store { return &Store{File: file} }
 
+// AutoName é o nome com que a chave do próprio servidor fica guardada no Endereço automático (0.40.0):
+// não muda quando o IP muda, então a impressão digital confirmada uma vez continua valendo.
+const AutoName = "servidor-automatico"
+
+// AutoHosts devolve, em ordem, por onde tentar chegar ao próprio servidor no Endereço automático
+// (definido em main: o caminho interno do Docker e o IP atual).
+var AutoHosts = func() []string { return nil }
+
+// KnownAddr é o nome com que a chave do servidor fica guardada: no automático, um nome fixo.
+func KnownAddr(host string, port int, auto bool) string {
+	if auto {
+		return Addr(AutoName, port)
+	}
+	return Addr(host, port)
+}
+
+// DialAddrs são os endereços de rede a tentar, em ordem (no automático, os de AutoHosts; host fica de
+// reserva, o nome da última vez).
+func DialAddrs(host string, port int, auto bool) []string {
+	host = strings.TrimSpace(host)
+	if !auto {
+		return []string{Addr(host, port)}
+	}
+	var out []string
+	seen := map[string]bool{}
+	for _, h := range append(AutoHosts(), host) {
+		if h = strings.TrimSpace(h); h != "" && !seen[h] {
+			seen[h] = true
+			out = append(out, Addr(h, port))
+		}
+	}
+	return out
+}
+
+// Dial abre a conexão TCP tentando cada endereço em ordem; devolve qual foi (ou o último tentado).
+func Dial(ctx context.Context, d *net.Dialer, addrs []string) (net.Conn, string, error) {
+	if len(addrs) == 0 {
+		return nil, "", errors.New("falta o endereço do servidor")
+	}
+	var err error
+	for _, a := range addrs {
+		var c net.Conn
+		if c, err = d.DialContext(ctx, "tcp", a); err == nil {
+			return c, a, nil
+		}
+		if ctx.Err() != nil {
+			break
+		}
+	}
+	return nil, addrs[len(addrs)-1], err
+}
+
+// Adopt copia a chave confirmada de from para to, se to ainda não tem uma (conversão para o Endereço
+// automático: é o mesmo servidor, a confirmação feita pelo IP antigo vale). Devolve se copiou.
+func (s *Store) Adopt(from, to string) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	cur, err := s.Load()
+	if err != nil {
+		return false, err
+	}
+	k, ok := cur.Hosts[from]
+	if _, has := cur.Hosts[to]; !ok || has {
+		return false, nil
+	}
+	cur.Hosts[to] = k
+	if s.File == "" {
+		return true, nil
+	}
+	return true, store.WriteJSON(s.File, cur, 0o600)
+}
+
 // Addr monta "host:porta" do jeito que fica gravado.
 func Addr(host string, port int) string {
 	if port == 0 {
@@ -80,14 +153,18 @@ func (s *Store) Callback(addr, trust string, known File) ssh.HostKeyCallback {
 	return func(_ string, _ net.Addr, key ssh.PublicKey) error {
 		fp := ssh.FingerprintSHA256(key)
 		raw := base64.StdEncoding.EncodeToString(key.Marshal())
+		shown := addr
+		if strings.HasPrefix(addr, AutoName+":") {
+			shown = "este servidor (endereço automático)"
+		}
 		if k, ok := known.Hosts[addr]; ok {
 			if k.Key == raw {
 				return nil
 			}
-			return &HostKeyMismatchError{Addr: addr, KeyType: key.Type(), Fingerprint: fp, Known: k.Fingerprint}
+			return &HostKeyMismatchError{Addr: shown, KeyType: key.Type(), Fingerprint: fp, Known: k.Fingerprint}
 		}
 		if trust == "" || trust != fp {
-			return &UnknownHostError{Addr: addr, KeyType: key.Type(), Fingerprint: fp}
+			return &UnknownHostError{Addr: shown, KeyType: key.Type(), Fingerprint: fp}
 		}
 		s.mu.Lock()
 		defer s.mu.Unlock()

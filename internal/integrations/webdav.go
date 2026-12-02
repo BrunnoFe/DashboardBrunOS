@@ -42,7 +42,7 @@ func (h *Hub) FileRemotes() []files.RemoteRoot {
 		user := strings.TrimSpace(it.Options["files_user"])
 		out = append(out, files.RemoteRoot{ID: "nc-" + it.ID, Name: it.Name, R: &davRemote{
 			c:    h.davClient(),
-			base: strings.TrimRight(it.URL, "/") + "/remote.php/dav/files/" + url.PathEscape(user),
+			base: strings.TrimRight(it.EffectiveURL(), "/") + "/remote.php/dav/files/" + url.PathEscape(user),
 			user: user, pass: pass,
 		}})
 	}

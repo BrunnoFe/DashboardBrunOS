@@ -160,6 +160,17 @@ ou nome, mais a porta do app). Usar `server.lan:porta` ou `IP:porta` é a mesma 
 No automático, o app segue a Forma de acesso usada para abrir o BrunOS.
 _Evite_: modo de URL, tipo de endereço, link
 
+**Endereço automático**:
+Endereço deste servidor que o BrunOS encontra sozinho, mesmo quando a rede, o roteador ou o IP mudam.
+Vale para as Integrações dos apps deste servidor, o desligamento seguro e a Conexão salva do próprio
+servidor no Terminal. Na tela aparece o mesmo nome da Forma de acesso Porta, com o rótulo "automático".
+_Evite_: IP fixo, host, gateway, ponte
+
+**IP do Runtipi**:
+O IP do servidor que o Runtipi guardou nas configurações dele. Não muda sozinho quando a rede muda, por
+isso pode ficar velho; o BrunOS avisa quando ele não bate com o IP atual do servidor.
+_Evite_: IP local (sem dizer de quem), IP interno
+
 **Ícone guardado**:
 Ícone de app que fica salvo no servidor e aparece mesmo sem internet: um que você enviou ou um do
 catálogo do dashboardicons.com, baixado uma vez quando foi escolhido.

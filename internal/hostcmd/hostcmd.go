@@ -1351,9 +1351,15 @@ type Target struct {
 	Host string
 	Port int
 	User string
+	// Auto: Endereço automático (0.40.0, decisão 75). Host é só o nome da última vez; a conexão vai por
+	// sshknown.AutoHosts e a chave do servidor fica guardada com um nome que não muda com o IP.
+	Auto bool
 }
 
-func (t Target) addr() string { return sshknown.Addr(t.Host, t.Port) }
+// Ready diz se há para onde conectar.
+func (t Target) Ready() bool { return t.Auto || strings.TrimSpace(t.Host) != "" }
+
+func (t Target) addr() string { return sshknown.KnownAddr(t.Host, t.Port, t.Auto) }
 
 type Runner struct {
 	KeyFile string // chave (criada sob demanda)
@@ -1430,13 +1436,13 @@ func (r *Runner) AuthorizedLine() (string, error) {
 }
 
 func (r *Runner) dial(ctx context.Context, t Target, trust string, signer ssh.Signer) (*ssh.Client, error) {
-	if strings.TrimSpace(t.Host) == "" {
+	if !t.Ready() {
 		return nil, ErrNotConfigured
 	}
 	if t.User == "" {
 		t.User = DefaultUser
 	}
-	addr := t.addr()
+	addr := t.addr() // nome da chave guardada (no automático, não muda com o IP)
 	known, _ := r.Known.Load()
 	keyOK := false
 	check := r.Known.Callback(addr, trust, known)
@@ -1453,9 +1459,9 @@ func (r *Runner) dial(ctx context.Context, t Target, trust string, signer ssh.Si
 		ClientVersion:     "SSH-2.0-BrunOS",
 	}
 	d := net.Dialer{Timeout: dialTimeout}
-	nc, err := d.DialContext(ctx, "tcp", addr)
+	nc, where, err := sshknown.Dial(ctx, &d, sshknown.DialAddrs(t.Host, t.Port, t.Auto))
 	if err != nil {
-		return nil, sshknown.FriendlyDialError(err, addr)
+		return nil, sshknown.FriendlyDialError(err, where)
 	}
 	if dl, ok := ctx.Deadline(); ok {
 		_ = nc.SetDeadline(dl)

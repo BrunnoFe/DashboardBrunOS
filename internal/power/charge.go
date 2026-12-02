@@ -119,7 +119,7 @@ func (m *Monitor) DetectCharge() {
 }
 
 func (m *Monitor) chargeReadyLocked() bool {
-	return m.cfg.Host != "" && m.cfg.TestedAt > 0 && m.cfg.HostSetup >= hostcmd.SetupVersion
+	return m.cfg.hasTarget() && m.cfg.TestedAt > 0 && m.cfg.HostSetup >= hostcmd.SetupVersion
 }
 
 func (m *Monitor) ChargeInfo() ChargeInfo {

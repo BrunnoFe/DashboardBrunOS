@@ -542,9 +542,10 @@ func (s *server) checkApps(ctx context.Context) {
 			// parado (pelo Runtipi ou de propósito): não é queda
 		case restarting > 0:
 			sample.Up = appmon.Down // reiniciando sem parar: está quebrando
-		case a.Port > 0 && info.InternalIP != "" && watch:
+		case a.Port > 0 && info.Reach != "" && watch:
+			// pelo caminho interno do Docker (Endereço automático, 0.40.0): não depende do IP da rede de casa
 			pctx, cancel := context.WithTimeout(ctx, 10*time.Second)
-			if probe(pctx, info.InternalIP, a.Port) {
+			if probe(pctx, info.Reach, a.Port) {
 				sample.Up = appmon.Up
 			} else {
 				sample.Up = appmon.Down
@@ -555,18 +556,19 @@ func (s *server) checkApps(ctx context.Context) {
 		}
 		// Janela de app (0.17.0): pergunta ao app se aceita ser mostrado dentro do BrunOS. Vale mesmo com
 		// o monitor desligado; poucas por minuto para a volta não demorar.
-		if running > 0 && a.Port > 0 && info.InternalIP != "" && frameBudget > 0 && s.frames.Need(a.URN, a.Version, time.Now()) {
+		// Pelo IP atual, como o navegador abriria (o Nextcloud responde diferente a um nome que não conhece).
+		if named := s.namedHost(info); running > 0 && a.Port > 0 && named != "" && frameBudget > 0 && s.frames.Need(a.URN, a.Version, time.Now()) {
 			frameBudget--
 			fctx, cancel := context.WithTimeout(ctx, 10*time.Second)
-			s.frames.Set(a.URN, a.Version, framecheck.Check(fctx, framecheck.Client, info.InternalIP, a.Port), time.Now())
+			s.frames.Set(a.URN, a.Version, framecheck.Check(fctx, framecheck.Client, named, a.Port), time.Now())
 			cancel()
 		}
 		// Forma de acesso Domínio (0.26.0): a cada ~10 min, pergunta ao Traefik se o nome do app chega nele.
 		// Vale com o monitor desligado; poucos por minuto.
-		if dom := appDomain(a); running > 0 && dom != "" && info.InternalIP != "" && domainBudget > 0 && s.domains.Need(a.URN, dom, time.Now()) {
+		if dom := appDomain(a); running > 0 && dom != "" && info.Reach != "" && domainBudget > 0 && s.domains.Need(a.URN, dom, time.Now()) {
 			domainBudget--
 			dctx, cancel := context.WithTimeout(ctx, 12*time.Second)
-			s.domains.Set(a.URN, dom, access.Check(dctx, info.InternalIP, info.SSLPort, dom), time.Now())
+			s.domains.Set(a.URN, dom, access.Check(dctx, info.Reach, info.SSLPort, dom), time.Now())
 			cancel()
 		}
 		s.appmon.Add(a.Project, sample)

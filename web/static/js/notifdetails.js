@@ -22,6 +22,10 @@ const DETAILS = {
     todo: 'Abra os detalhes do app para ver os logs e reiniciar. Se ele voltar sozinho, chega o aviso "voltou".',
     action: { label: 'Ver detalhes do app', act: 'app' },
   },
+  'runtipi-ip': {
+    why: 'O servidor mudou de IP (troca de roteador, por exemplo), mas o Runtipi ainda guarda o antigo. O BrunOS já se ajustou sozinho: apps, integrações e desligamento seguro continuam funcionando.',
+    todo: 'Para os botões do próprio Runtipi abrirem certo, troque o IP em Runtipi → Configurações. Depois disso este aviso some sozinho.',
+  },
   'disk-full': {
     why: 'Um disco está quase sem espaço. Disco cheio faz apps travarem e pode estragar arquivos que estavam sendo gravados.',
     todo: 'Apague ou mova arquivos grandes (a lixeira do Arquivos também ocupa espaço até ser esvaziada).',

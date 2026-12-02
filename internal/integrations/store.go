@@ -5,8 +5,10 @@ import (
 	"encoding/hex"
 	"errors"
 	"log/slog"
+	"net"
 	"net/url"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -39,6 +41,37 @@ type Integration struct {
 	Interval int                     `json:"interval"`
 	Alerts   map[string]AlertSetting `json:"alerts,omitempty"`
 	Options  map[string]string       `json:"options,omitempty"` // campos extras (não secretos)
+	// Auto: Endereço automático (0.40.0, decisão 75). O app está neste servidor: o nome guardado em URL é
+	// só o da última vez; cada busca troca pelo caminho interno até o servidor (AutoHost).
+	Auto bool `json:"auto,omitempty"`
+}
+
+// AutoHost devolve por onde chegar ao próprio servidor (definido em main, pelo Endereço automático).
+var AutoHost = func() string { return "" }
+
+// ServerHosts são os nomes que já significam "este servidor" (IP atual, IP do Runtipi, domínio local):
+// trocar um deles pelo automático não é mudar de servidor, então a senha/token guardado continua valendo.
+var ServerHosts = func() []string { return nil }
+
+// EffectiveURL é o endereço que as buscas usam: no automático, o nome é trocado pelo caminho interno.
+func (i Integration) EffectiveURL() string {
+	if !i.Auto || i.URL == "" {
+		return i.URL
+	}
+	h := AutoHost()
+	if h == "" {
+		return i.URL
+	}
+	u, err := url.Parse(i.URL)
+	if err != nil || u.Host == "" {
+		return i.URL
+	}
+	if p := u.Port(); p != "" {
+		u.Host = net.JoinHostPort(h, p)
+	} else {
+		u.Host = h
+	}
+	return u.String()
 }
 
 // Public é o que vai para o navegador: nunca o segredo.
@@ -53,6 +86,7 @@ type Public struct {
 	Interval   int                     `json:"interval"`
 	Alerts     map[string]AlertSetting `json:"alerts"`
 	Options    map[string]string       `json:"options"`
+	Auto       bool                    `json:"auto,omitempty"`
 }
 
 func (i Integration) Public() Public {
@@ -64,7 +98,7 @@ func (i Integration) Public() Public {
 	if o == nil {
 		o = map[string]string{}
 	}
-	return Public{ID: i.ID, Kind: i.Kind, Name: i.Name, URL: i.URL, User: i.User, HasSecret: i.Secret != "", HasSecret2: i.Secret2 != "", Interval: i.Interval, Alerts: a, Options: o}
+	return Public{ID: i.ID, Kind: i.Kind, Name: i.Name, URL: i.URL, User: i.User, HasSecret: i.Secret != "", HasSecret2: i.Secret2 != "", Interval: i.Interval, Alerts: a, Options: o, Auto: i.Auto}
 }
 
 // Input é o que chega da interface ao criar/editar. Secret nil = manter o atual; "" = apagar.
@@ -78,6 +112,7 @@ type Input struct {
 	Interval int                     `json:"interval"`
 	Alerts   map[string]AlertSetting `json:"alerts"`
 	Options  map[string]string       `json:"options"`
+	Auto     bool                    `json:"auto"` // Endereço automático (0.40.0)
 }
 
 // ErrInput é um erro de validação com mensagem em pt-BR.
@@ -94,11 +129,15 @@ type file struct {
 
 // Store guarda as integrações em /data/integrations.json (0600, escrita atômica).
 type Store struct {
-	path string
-	box  *secret.Box
-	mu   sync.Mutex
-	list []Integration
+	path    string
+	box     *secret.Box
+	mu      sync.Mutex
+	list    []Integration
+	version int
 }
+
+// fileVersion 2 (0.40.0): a conversão para o Endereço automático já rodou.
+const fileVersion = 2
 
 func NewStore(path string, box *secret.Box) *Store {
 	s := &Store{path: path, box: box}
@@ -106,7 +145,7 @@ func NewStore(path string, box *secret.Box) *Store {
 	if _, err := store.ReadJSON(path, &f); err != nil {
 		slog.Warn("integrações: arquivo ilegível, começando do zero", "erro", err)
 	}
-	s.list = f.Integrations
+	s.list, s.version = f.Integrations, f.Version
 	return s
 }
 
@@ -114,7 +153,65 @@ func (s *Store) saveLocked() error {
 	if s.path == "" {
 		return nil
 	}
-	return store.WriteJSON(s.path, file{Version: 1, Integrations: s.list}, 0o600)
+	v := s.version
+	if v < 1 {
+		v = 1
+	}
+	return store.WriteJSON(s.path, file{Version: v, Integrations: s.list}, 0o600)
+}
+
+// SetTuyaHost troca o IP (e a versão do protocolo) de uma Tomada Tuya reencontrada na rede. A chave local
+// continua: quem respondeu no endereço novo provou ter a mesma chave (tuyarelocate.go).
+func (s *Store) SetTuyaHost(id, host, version string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for i, it := range s.list {
+		if it.ID != id || it.Kind != "tuya" {
+			continue
+		}
+		o := map[string]string{}
+		for k, v := range it.Options {
+			o[k] = v
+		}
+		o["host"] = host
+		if version != "" {
+			o["version"] = version
+		}
+		s.list[i].Options = o
+		return s.saveLocked()
+	}
+	return ErrNotFound
+}
+
+// MigrateAuto liga, uma vez só, o Endereço automático nas integrações que apontam para este servidor
+// (self decide pelo nome e pela porta; ex.: o IP antigo com a porta de um app do Runtipi). Devolve
+// quantas mudaram. A senha/token continua: é o mesmo servidor.
+func (s *Store) MigrateAuto(self func(host string, port int) bool) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.version >= fileVersion {
+		return 0, nil
+	}
+	n := 0
+	for i, it := range s.list {
+		if it.Auto || it.URL == "" {
+			continue
+		}
+		u, err := url.Parse(it.URL)
+		if err != nil || u.Hostname() == "" {
+			continue
+		}
+		port, _ := strconv.Atoi(u.Port())
+		if port == 0 {
+			port = map[string]int{"http": 80, "https": 443}[strings.ToLower(u.Scheme)]
+		}
+		if self(u.Hostname(), port) {
+			s.list[i].Auto = true
+			n++
+		}
+	}
+	s.version = fileVersion
+	return n, s.saveLocked()
 }
 
 // List devolve uma cópia, por nome.
@@ -143,7 +240,30 @@ func (s *Store) Config(it Integration) (Config, error) {
 	if err != nil {
 		return Config{}, ferr("não foi possível ler a senha/token guardado (cadastre de novo)")
 	}
-	return Config{URL: it.URL, User: it.User, Secret: sec, Options: it.Options}, nil
+	return Config{URL: it.EffectiveURL(), User: it.User, Secret: sec, Options: it.Options}, nil
+}
+
+// credOrigin é o "lugar" a que a senha/token pertence: esquema://host:porta, com o próprio servidor
+// (automático ou por um dos nomes dele) contando como um lugar só.
+func credOrigin(it Integration) string {
+	o := originOf(it.URL)
+	u, err := url.Parse(it.URL)
+	if err != nil || u.Host == "" {
+		return o
+	}
+	host := strings.ToLower(u.Hostname())
+	self := it.Auto
+	for _, h := range ServerHosts() {
+		self = self || (h != "" && strings.EqualFold(h, host))
+	}
+	if !self {
+		return o
+	}
+	port := u.Port()
+	if port == "" {
+		port = map[string]string{"http": "80", "https": "443"}[strings.ToLower(u.Scheme)]
+	}
+	return strings.ToLower(u.Scheme) + "://servidor:" + port
 }
 
 // originOf devolve esquema://host:porta (porta padrão preenchida, tudo minúsculo) de um endereço.
@@ -191,7 +311,7 @@ func (s *Store) Validate(in Input, prev *Integration) (Integration, error) {
 	if in.Interval < MinInterval || in.Interval > MaxInterval {
 		return Integration{}, &ErrInput{"a frequência deve ficar entre 10 segundos e 1 hora"}
 	}
-	it := Integration{Kind: in.Kind, Name: in.Name, URL: in.URL, User: strings.TrimSpace(in.User), Interval: in.Interval, Alerts: map[string]AlertSetting{}}
+	it := Integration{Kind: in.Kind, Name: in.Name, URL: in.URL, User: strings.TrimSpace(in.User), Interval: in.Interval, Alerts: map[string]AlertSetting{}, Auto: in.Auto && in.URL != ""}
 	if prev != nil {
 		it.ID, it.Secret, it.Secret2 = prev.ID, prev.Secret, prev.Secret2
 	}
@@ -255,7 +375,7 @@ func (s *Store) Validate(in Input, prev *Integration) (Integration, error) {
 	}
 	// a senha/token guardado vale só para o endereço onde foi digitado: trocar o endereço (ou o IP da
 	// tomada) sem digitar de novo mandaria a credencial para outro servidor
-	moved := prev != nil && (originOf(prev.URL) != originOf(it.URL) || prev.Options["host"] != it.Options["host"])
+	moved := prev != nil && (credOrigin(*prev) != credOrigin(it) || prev.Options["host"] != it.Options["host"])
 	if moved && in.Secret == nil && prev.Secret != "" {
 		return Integration{}, &ErrInput{"o endereço mudou: digite a senha/token de novo"}
 	}

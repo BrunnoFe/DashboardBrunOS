@@ -6,6 +6,12 @@
 import { esc, openDialog } from './ui.js';
 
 export const NOVIDADES = [
+  { v: '0.40.0', date: '2026-12-02', items: [
+    { t: 'Trocou de roteador? Tudo continua', d: 'O BrunOS agora encontra o servidor sozinho, mesmo quando o IP muda. Apps, integrações, desligamento seguro e terminal seguem funcionando.' },
+    { t: 'Endereço automático', d: 'Nas integrações, na Energia e nas conexões do Terminal aparece o rótulo "automático". Se o app estiver em outro computador, é só desligar o interruptor e digitar o endereço.' },
+    { t: 'O sino avisa do IP antigo', d: 'Se o Runtipi ainda guardar o IP velho, o sino conta. O BrunOS já se ajusta sozinho; para os botões do próprio Runtipi, troque o IP lá.' },
+    { t: 'A tomada se acha sozinha', d: 'Se a tomada inteligente ganhar outro IP do roteador, o BrunOS procura por ela na rede e continua medindo o consumo.' },
+  ] },
   { v: '0.39.0', date: '2026-11-26', items: [
     { t: 'Integrações com janela própria', d: 'O ícone novo no dock mostra seus apps conectados e o que cada um libera: widgets, avisos, a pasta do Nextcloud, o escudo do AdGuard e mais.' },
     { t: 'Conectar ficou mais fácil', d: 'Em Apps compatíveis aparecem os apps que o BrunOS sabe ler, com os do seu Runtipi primeiro. No botão direito de um app, tem Conectar integração.' },

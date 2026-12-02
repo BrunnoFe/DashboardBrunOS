@@ -42,7 +42,7 @@ var (
 // HostReady diz se a conexão com o servidor (chave atual) já foi configurada e testada.
 func (m *Monitor) HostReady() bool {
 	c := m.Config()
-	return m.HostRun != nil && c.Host != "" && c.TestedAt > 0 && c.HostSetup >= hostcmd.SetupVersion
+	return m.HostRun != nil && c.hasTarget() && c.TestedAt > 0 && c.HostSetup >= hostcmd.SetupVersion
 }
 
 func manualLabels(action string) (verb, noun string) {

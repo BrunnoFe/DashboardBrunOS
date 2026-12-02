@@ -94,8 +94,14 @@ func decode(r *http.Request, v any) error {
 }
 
 func (m *Monitor) suggested() string {
-	if h := m.Config().Host; h != "" {
-		return h
+	c := m.Config()
+	if c.Auto && m.SuggestHost != nil { // no automático, o nome de agora (o IP muda)
+		if h := m.SuggestHost(); h != "" {
+			return h
+		}
+	}
+	if c.Host != "" {
+		return c.Host
 	}
 	if m.SuggestHost != nil {
 		return m.SuggestHost()
@@ -121,7 +127,7 @@ func (m *Monitor) hConfig(w http.ResponseWriter, r *http.Request) {
 	c.Host = strings.TrimSpace(c.Host)
 	// mudar para onde vai o SSH do script do servidor pede a senha do BrunOS (quem trocasse o destino
 	// receberia a Senha de configuração nos próximos pedidos)
-	if cur := m.Config(); (c.Host != cur.Host || c.Port != cur.Port || c.User != cur.User) && m.Elevated != nil && !m.Elevated(r) {
+	if cur := m.Config(); cur.destChanged(c) && m.Elevated != nil && !m.Elevated(r) {
 		writeJSON(w, 403, map[string]any{"error": "digite a senha do BrunOS para continuar", "reauth": true})
 		return
 	}
@@ -218,19 +224,20 @@ func (m *Monitor) hTest(w http.ResponseWriter, r *http.Request) {
 		Port  int    `json:"port"`
 		User  string `json:"user"`
 		Trust string `json:"trust"`
+		Auto  bool   `json:"auto"`
 	}
 	if err := decode(r, &body); err != nil {
 		writeJSON(w, 400, map[string]string{"error": "requisição inválida"})
 		return
 	}
-	t := hostcmd.Target{Host: strings.TrimSpace(body.Host), Port: body.Port, User: strings.TrimSpace(body.User)}
+	t := hostcmd.Target{Host: strings.TrimSpace(body.Host), Port: body.Port, User: strings.TrimSpace(body.User), Auto: body.Auto}
 	if t.Port == 0 {
 		t.Port = 22
 	}
 	if t.User == "" {
 		t.User = hostcmd.DefaultUser
 	}
-	if t.Host == "" || !HostOK(t.Host) || t.Port < 1 || t.Port > 65535 || !userRe.MatchString(t.User) || len(body.Trust) > 128 {
+	if !t.Ready() || (t.Host != "" && !HostOK(t.Host)) || t.Port < 1 || t.Port > 65535 || !userRe.MatchString(t.User) || len(body.Trust) > 128 {
 		writeJSON(w, 400, map[string]string{"error": "endereço, porta ou usuário do servidor inválido"})
 		return
 	}
@@ -245,7 +252,7 @@ func (m *Monitor) hTest(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, 500, map[string]string{"error": err.Error()})
 			return
 		}
-		slog.Info("energia: teste de conexão passou", "destino", sshknown.Addr(t.Host, t.Port), "usuario", t.User)
+		slog.Info("energia: teste de conexão passou", "destino", sshknown.Addr(t.Host, t.Port), "automatico", t.Auto, "usuario", t.User)
 		writeJSON(w, 200, map[string]any{"ok": true, "config": m.Config()})
 	case errors.As(err, &unk):
 		writeJSON(w, 409, map[string]any{"error": unk.Error(), "unknownHost": true, "addr": unk.Addr, "keyType": unk.KeyType, "fingerprint": unk.Fingerprint})

@@ -361,6 +361,18 @@ falta (os planos de 18 a 26/11, entregues, estão acima e nas decisões). O `arq
 para 16 KB: ficam variáveis, pacotes, rotas, dados e preferências; os detalhes se leem no código. Lição: o `staticcheck` precisa ser
 compilado com o mesmo Go do projeto (`GOTOOLCHAIN=go1.27.0 go install ...`).
 
+## 0.40.0 (02/12/2026): Endereço automático
+O Bruno trocou de roteador e o servidor mudou de IP. O `server.lan` continuou funcionando, mas o status
+dos apps, as integrações, o teste de janela e a busca da tomada pararam, porque o BrunOS confiava no IP que
+o Runtipi guardou na instalação (não muda sozinho). Agora (decisão 75): as checagens vão pela ponte do
+Docker (`internal/hostaddr`), o IP atual vem do DNS do domínio local e substitui o do Runtipi na tela (o
+sino avisa quando ele está velho), e integrações, SSH do desligamento seguro e Conexões salvas do Terminal
+ganharam o interruptor Automático, com conversão única ao ligar (sem pedir token nem confirmar a chave de
+novo). A tomada Tuya que muda de IP é reencontrada pelo ID e pela chave local. Lições: o Nextcloud recusa
+pedidos por um nome fora dos "domínios confiáveis", então o portão do Docker (172.x) serve para "está no
+ar", mas não para as integrações; um `power.json` antigo herda os padrões do `DefaultConfig` nos campos que
+não tem, então o padrão "automático" de instalação nova fica fora dele (`freshConfig`).
+
 ## Resumo do roadmap antigo (itens feitos, por letra)
 A (apps), B (energia), C1 (central de notificações), D (discos), E (apps: logs, ligar/parar, pastas, páginas,
 atualizações, backup), F (arquivos), G (monitoramento), H3 (login novo), I1/I3 (WatchYourLAN, Tailscale,

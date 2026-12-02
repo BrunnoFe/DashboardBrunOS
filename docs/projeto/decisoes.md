@@ -273,6 +273,27 @@ narrativa de cada versão está em `historico.md`; a versão longa deste arquivo
     sair do dock, com a mesma escolha em todos os aparelhos, e Configurações sempre fica (é por ela que se
     volta atrás). (d) Formato Torrents ganha **Densidade** manual (Confortável/Compacta), **Colunas**
     escolhidas e Ações por torrent (pausar/retomar, reversíveis, como na 73).
+75. **Endereço automático: o BrunOS não depende do IP que o Runtipi guardou** (0.40.0, combinado com o Bruno
+    em 02/12/2026, depois de trocar de roteador e o servidor mudar de IP; termos em `CONTEXT.md`). O IP do
+    Runtipi (`state/settings.json`) é gravado na instalação e não muda sozinho: com ele velho, o status dos
+    apps, as Integrações, o teste de janela, a busca da tomada e o SSH quebraram. (a) **Checagens dos apps
+    pela ponte do Docker**: de dentro do container, o servidor é sempre o portão da rede do Docker (rota
+    padrão em `/proc/net/route`), que não muda com a rede de casa (`internal/hostaddr`, descoberta a cada 2
+    min, em segundo plano; quem pergunta recebe a resposta guardada). Sem o portão, vale o IP atual e por
+    último o do Runtipi. (b) **IP atual = para onde o domínio local aponta** (server.lan pelo DNS); ele
+    substitui o IP do Runtipi na tela e nas sugestões, e o sino avisa quando os dois não batem. Pedidos em
+    que o app confere o nome usado (Integrações e teste de janela) vão pelo IP atual, como o navegador: o
+    Nextcloud recusa nomes fora dos "domínios confiáveis", e o portão (172.x) seria um deles. (c)
+    **Integrações, SSH do desligamento seguro e Conexões salvas do Terminal com interruptor Automático**: a
+    tela mostra o mesmo nome da Forma Porta com o rótulo "automático"; a chave SSH do servidor fica guardada
+    num nome fixo (`servidor-automatico`), então a confirmação vale depois de o IP mudar. (d) **Conversão
+    única ao ligar**: o que apontava para este servidor vira automático, sem pedir token nem confirmação de
+    novo (a chave já confirmada é copiada). "Este servidor" = um dos nomes dele, ou um IP de casa que não
+    responde mais enquanto a mesma porta responde aqui. Marcas de versão nos arquivos impedem repetir (o
+    Bruno pode desligar o automático de propósito). (e) **Tomada Tuya reencontrada pela identificação**: se
+    parar de responder, procura na faixa da rede do servidor quem atende com o mesmo ID e chave local (no
+    máximo a cada 30 min). Recusados: palavra mágica "servidor" no campo de endereço (o Bruno prefere ver o
+    endereço de verdade), só avisar e corrigir à mão, e reescrever os IPs em tudo quando a rede muda.
 
 ## Loja, Garimpo, instalação
 

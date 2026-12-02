@@ -6,6 +6,7 @@
 import { api } from './api.js';
 import { $, $$, esc, svg, toast, toastError, confirmDialog, timeAgo } from './ui.js';
 import { kindIcon, kindModelCount, fmtText } from './widgets.js';
+import { autoUrl, urlPort } from './access.js';
 
 const INTERVALS = [[10, '10 segundos'], [15, '15 segundos'], [30, '30 segundos'], [60, '1 minuto'], [120, '2 minutos'], [300, '5 minutos'], [600, '10 minutos'], [900, '15 minutos'], [1800, '30 minutos'], [3600, '1 hora']];
 const ACTIONS_LABEL = { adguard: 'Pausar a proteção', transmission: 'Pausar e retomar torrents' };
@@ -60,8 +61,14 @@ async function loadSugg() {
     if (st && (st.view === 'list' || st.view === 'catalog')) show(st.view);
   } catch { /* sem sugestões */ }
 }
+// Endereço automático (0.40.0): o endereço de uma integração como aparece (no automático, com o nome do
+// servidor de agora, o mesmo da Forma Porta)
+const host = () => st?.ctx.serverHost?.() || '';
+const shownUrl = (it) => (it.auto ? autoUrl(it.url, host()) : it.url);
+// a sugestão já virou esta integração? (no automático, basta o mesmo Tipo e a mesma porta: o IP pode ter mudado)
+const sameAs = (it, s) => it.kind === s.kind && (!s.url || it.url === s.url || (it.auto && urlPort(it.url) === urlPort(s.url)));
 // sugestões do Runtipi que ainda não viraram Integração
-const pending = () => (st?.sugg || []).filter((s) => !st.ctx.integrations.some((it) => it.kind === s.kind && (it.url === s.url || !s.url)));
+const pending = () => (st?.sugg || []).filter((s) => !st.ctx.integrations.some((it) => sameAs(it, s)));
 
 const main = () => $('.wapp-main', st.body);
 function show(view) {
@@ -78,13 +85,13 @@ function drawList() {
   const list = st.ctx.integrations, kinds = st.ctx.kinds, metrics = st.ctx.metrics, sugg = pending();
   main().innerHTML = `<div class="wapp-head"><div><h3>Conectadas</h3><p>Os seus apps ligados ao BrunOS e o que cada um libera. Toque para editar.</p></div>
     <span class="f-spacer"></span><button class="pill-btn" data-act="tuya-assist">${svg('plug')}Assistente de tomadas</button><button class="pill-btn primary" data-view="catalog">${svg('plus')}Conectar app</button></div>
-    ${sugg.length ? `<div class="wapp-sec">Instalados no Runtipi e ainda não conectados</div><div class="winteg-list">${sugg.map((s) => `<div class="winteg sugg"><span class="winteg-ico">${kindIcon(s.kind)}</span><span class="winteg-txt"><b>${esc(s.name)}</b><small>${esc(s.url)}</small>${chips(unlocks(kinds.find((k) => k.id === s.kind) || { id: s.kind }))}</span><button class="pill-btn primary" data-sugg="${esc(s.kind)}|${esc(s.app)}">${svg('plus')}Conectar</button></div>`).join('')}</div>` : ''}
+    ${sugg.length ? `<div class="wapp-sec">Instalados no Runtipi e ainda não conectados</div><div class="winteg-list">${sugg.map((s) => `<div class="winteg sugg"><span class="winteg-ico">${kindIcon(s.kind)}</span><span class="winteg-txt"><b>${esc(s.name)}</b><small>${esc(s.auto ? autoUrl(s.url, host()) : s.url)}</small>${chips(unlocks(kinds.find((k) => k.id === s.kind) || { id: s.kind }))}</span><button class="pill-btn primary" data-sugg="${esc(s.kind)}|${esc(s.app)}">${svg('plus')}Conectar</button></div>`).join('')}</div>` : ''}
     ${list.length ? `<div class="wapp-sec">Suas integrações</div><div class="icards">${list.map((it) => {
       const k = kinds.find((x) => x.id === it.kind) || { id: it.kind }, v = metrics[it.id];
       const status = v?.err ? `<span class="wst bad">${svg('alert')}${esc(v.err)}</span>` : v?.at ? `<span class="wst ok">atualizado ${esc(timeAgo(v.at))}</span>` : '<span class="wst">busca quando algum widget usa e a tela está aberta</span>';
       const nc = it.kind === 'nextcloud' && st.ctx.roots().some((r) => r.id === `nc-${it.id}`);
       return `<div class="icard" data-integ="${esc(it.id)}" role="button" tabindex="0">
-        <div class="icard-top"><span class="winteg-ico">${kindIcon(it.kind)}</span><span class="winteg-txt"><b>${esc(it.name)}</b><small>${esc(it.url || it.options?.city || k.name || '')}</small></span><span class="chev">${svg('chevR')}</span></div>
+        <div class="icard-top"><span class="winteg-ico">${kindIcon(it.kind)}</span><span class="winteg-txt"><b>${esc(it.name)}</b><small>${esc(shownUrl(it) || it.options?.city || k.name || '')}${it.auto ? ' <span class="auto-tag">automático</span>' : ''}</small></span><span class="chev">${svg('chevR')}</span></div>
         ${status}${chips(unlocks(k, it))}
         <div class="icard-acts">${kindModelCount(it.kind) ? `<button class="pill-btn sm" data-iwidget="${esc(it.id)}">${svg('grid')}Criar widget</button>` : ''}${nc ? `<button class="pill-btn sm" data-ifiles="${esc(it.id)}">${svg('folder')}Abrir no Arquivos</button>` : ''}</div>
       </div>`;
@@ -110,7 +117,7 @@ function drawCatalog() {
 /* ── Formulário de uma Integração ─────────────────────────────── */
 function openIntegration(id, preset) {
   const it = id ? st.ctx.integrations.find((x) => x.id === id) : null;
-  st.integ = it ? { ...structuredClone(it), secret: '', options: { ...(it.options || {}) } } : { kind: preset?.kind || '', name: preset?.name || '', url: preset?.url || '', user: '', secret: '', interval: 0, alerts: {}, options: {}, hasSecret: false };
+  st.integ = it ? { ...structuredClone(it), secret: '', options: { ...(it.options || {}) } } : { kind: preset?.kind || '', name: preset?.name || '', url: preset?.url || '', user: '', secret: '', interval: 0, alerts: {}, options: {}, hasSecret: false, auto: !!preset?.auto };
   if (!it && st.integ.kind) applyKindDefaults();
   st.testResult = null;
   show('integration');
@@ -156,6 +163,11 @@ function drawIntegration() {
       return `<label>${esc(f.label)}<input class="text-input" data-gopt="${esc(f.id)}" value="${esc(g.options?.[f.id] || '')}" placeholder="${esc(f.placeholder || '')}">${f.help ? `<small class="hint">${esc(f.help)}</small>` : ''}</label>`;
     }
     if (f.id === 'secret') return `<label>${esc(f.label)}${f.required ? '' : ' <small>(opcional)</small>'}<input class="text-input" type="password" autocomplete="new-password" data-g="secret" value="${esc(g.secret)}" placeholder="${g.hasSecret ? '•••••••• guardado (deixe vazio para manter)' : ''}">${f.help ? `<small class="hint">${esc(f.help)}</small>` : ''}</label>`;
+    // Endereço automático (0.40.0): ligado, mostra o endereço encontrado (só leitura); desligado, digita
+    if (f.id === 'url') return `<div class="iurl"><label for="iurl-in">${esc(f.label)}${g.auto ? ' <span class="auto-tag">automático</span>' : ''}</label>
+      <span class="iurl-row"><input id="iurl-in" class="text-input" data-g="url" value="${esc(g.auto ? autoUrl(g.url, host()) : g.url || '')}" placeholder="${esc(f.placeholder || '')}" inputmode="url" ${g.auto ? 'readonly' : ''}>
+      <span class="iurl-auto">Automático${sw(g.auto, 'data-act="url-auto" aria-label="Endereço automático"')}</span></span>
+      <small class="hint">${g.auto ? 'Encontrado automaticamente na rede, mesmo se o IP do servidor mudar.' : esc(f.help || 'Ligue o Automático se o app estiver neste servidor.')}</small></div>`;
     return `<label>${esc(f.label)}<input class="text-input" data-g="${f.id}" value="${esc(g[f.id] || '')}" placeholder="${esc(f.placeholder || '')}" ${f.id === 'url' ? 'inputmode="url"' : ''}>${f.help ? `<small class="hint">${esc(f.help)}</small>` : ''}</label>`;
   };
   const defs = new Map((k.metrics || []).map((m) => [m.id, m]));
@@ -180,7 +192,7 @@ function drawIntegration() {
 }
 function integBody() {
   const g = st.integ;
-  const b = { kind: g.kind, name: g.name, url: g.url, user: g.user, interval: +g.interval, alerts: g.alerts, options: g.options || {} };
+  const b = { kind: g.kind, name: g.name, url: g.auto ? autoUrl(g.url, host()) : g.url, user: g.user, interval: +g.interval, alerts: g.alerts, options: g.options || {}, auto: !!g.auto };
   if (g.secret) b.secret = g.secret;
   if (g.secret2) b.secret2 = g.secret2;
   return b;
@@ -218,7 +230,7 @@ async function onClick(e) {
   if ((el = q('[data-view]'))) { show(el.dataset.view); return; }
   if ((el = q('[data-sugg]'))) { const [kind, app] = el.dataset.sugg.split('|'); openIntegration(null, st.sugg.find((s) => s.kind === kind && s.app === app)); return; }
   if ((el = q('[data-integ]')) && !q('button, a, input')) { openIntegration(el.dataset.integ); return; }
-  if ((el = q('[data-kind]'))) { openIntegration(null, st.sugg.find((s) => s.kind === el.dataset.kind && !st.ctx.integrations.some((it) => it.kind === s.kind && it.url === s.url)) || { kind: el.dataset.kind }); return; }
+  if ((el = q('[data-kind]'))) { openIntegration(null, st.sugg.find((s) => s.kind === el.dataset.kind && !st.ctx.integrations.some((it) => sameAs(it, s))) || { kind: el.dataset.kind }); return; }
   if ((el = q('[data-place]'))) {
     const p = st.places?.[+el.dataset.place]; if (!p) return;
     const name = [p.name, p.region].filter(Boolean).join(', ');
@@ -236,6 +248,12 @@ async function onClick(e) {
       const pre = el.parentElement.querySelector('pre');
       try { pre.textContent = (await api.power.setup()).updateCommands; pre.hidden = false; el.hidden = true; }
       catch (x) { toastError(x, 'Não deu para gerar os comandos'); }
+    } else if (a === 'url-auto') { // liga: troca o nome pelo do servidor; desliga: deixa o de agora para editar
+      const g = st.integ;
+      g.url = g.auto ? autoUrl(g.url, host()) : g.url || (host() ? `http://${host()}:` : '');
+      g.auto = !g.auto;
+      st.testResult = null; drawIntegration();
+      if (!g.auto) $('#iurl-in', st.body)?.focus();
     } else if (a === 'test-integ') testInteg(el);
     else if (a === 'save-integ') saveInteg(el);
     else if (a === 'del-integ') deleteInteg();

@@ -1,7 +1,7 @@
 // Formas de acesso (0.26.0): o Automático segue o endereço usado para abrir o BrunOS.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { brunosForm, portHost, accessUrls, formStatus, pickForm } from '../web/static/js/access.js';
+import { brunosForm, portHost, accessUrls, formStatus, pickForm, autoUrl, urlPort } from '../web/static/js/access.js';
 
 const L = (hostname, port = '') => ({ hostname, port });
 const app = (extra = {}) => ({ port: 8384, localDomain: 'syncthing.server.lan', protocol: 'https', ...extra });
@@ -46,6 +46,15 @@ test('Automático segue a forma do BrunOS e troca quando ela não responde', () 
   assert.equal(pickForm(app({ health: 'down', domain: 'down' }), urls, 'auto', 'port'), 'port'); // as duas caídas: fica
   assert.equal(pickForm(app(), { domain: '', port: 'p' }, 'auto', 'domain'), 'port'); // sem domínio
   assert.equal(pickForm(app(), { domain: 'd', port: '' }, 'auto', 'port'), 'domain'); // sem porta
+});
+
+test('Endereço automático mostra o nome do servidor de agora (0.40.0)', () => {
+  assert.equal(autoUrl('http://192.168.1.50:32400', '192.168.0.20'), 'http://192.168.0.20:32400');
+  assert.equal(autoUrl('https://192.168.1.50:8443/nextcloud', 'server.lan'), 'https://server.lan:8443/nextcloud');
+  assert.equal(autoUrl('http://192.168.1.50:32400', ''), 'http://192.168.1.50:32400');
+  assert.equal(autoUrl('não é endereço', 'x'), 'não é endereço');
+  assert.equal(urlPort('http://192.168.1.50:32400'), '32400');
+  assert.equal(urlPort('https://server.lan'), '443');
 });
 
 test('forma escolhida à mão vale (se o app tiver)', () => {

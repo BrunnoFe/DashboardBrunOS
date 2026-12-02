@@ -1402,6 +1402,14 @@ button.winteg:hover { background: rgba(255,255,255,.08); }
 .wst.ok { color: #8ff0b1; opacity: .9; }
 .wst.bad { color: #ff9b9b; opacity: 1; }
 .winteg-form { max-width: 560px; }
+/* Endereço automático (0.40.0): rótulo "automático" e campo com o interruptor ao lado */
+.auto-tag { display: inline-flex; align-items: center; justify-self: start; width: max-content; height: 18px; padding: 0 7px; margin-left: 4px; border-radius: 99px; font-size: 10.5px; font-weight: 650; letter-spacing: .01em; vertical-align: 1px; background: var(--brand-soft); color: var(--brand-lighter); opacity: 1; }
+.iurl { display: grid; gap: 6px; font-size: 12px; }
+.form-grid .iurl > label { display: block; font-weight: 600; opacity: .85; }
+.iurl-row { display: flex; align-items: center; gap: 10px; }
+.iurl-row .text-input { flex: 1; min-width: 0; width: auto; }
+.iurl-row .text-input[readonly] { opacity: .8; cursor: default; }
+.iurl-auto { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; opacity: .85; white-space: nowrap; }
 .walerts { display: flex; flex-direction: column; gap: 6px; }
 .walert { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 12px; background: rgba(255,255,255,.04); }
 .walert-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }

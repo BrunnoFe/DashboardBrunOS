@@ -102,7 +102,8 @@ export async function powerDialog({ openTerminal } = {}) {
       <div class="s-row ${cfg.enabled ? '' : 'dim'}"><span class="s-ico">${svg('shield')}</span><span class="s-text"><b>Modo simulação</b><small>${tested() ? 'Só registra o que faria, sem desligar. Desligue quando quiser que funcione de verdade.' : 'Só registra o que faria, sem desligar. Para desativar, primeiro teste a conexão abaixo.'}</small></span><span class="s-ctrl">${sw('simulate', cfg.simulate, cfg.simulate && !tested())}</span></div>`;
   };
   const drawConn = () => {
-    const host = cfg.host || data.suggestedHost || '';
+    // Endereço automático (0.40.0): o servidor de agora (o IP muda; a chave fica guardada num nome fixo)
+    const host = cfg.auto ? data.suggestedHost || cfg.host || '' : cfg.host || data.suggestedHost || '';
     // servidor configurado com o comando antigo (shutdown -h +1, recusado pelas versões novas do Ubuntu)
     const update = needsUpdate ? `<div class="pw-step pw-update"><span class="pw-n">${svg('alert')}</span><div class="pw-step-body"><b>Atualize a configuração do servidor</b>
         <small>O Ubuntu passou a recusar o comando de desligar que o BrunOS usava, porque as atualizações automáticas seguram o desligamento. Os comandos novos instalam um script pequeno (<code>/usr/local/sbin/brunos-host</code>) que só aceita desligar e ajustar o limite de carga, e trocam a chave do usuário <code>${esc(cfg.user)}</code>. Depois de colar, clique em <b>Testar</b> no passo 2: o teste confirma a atualização.</small>
@@ -122,7 +123,7 @@ export async function powerDialog({ openTerminal } = {}) {
       <div class="pw-step"><span class="pw-n">2</span><div class="pw-step-body"><b>Teste a conexão</b>
         <small>O teste só confere a chave: conecta e sai <b>sem</b> rodar nada (não desliga o servidor).</small>
         <div class="pw-row pw-inputs">
-          <label>Servidor<input class="text-input" data-in="host" value="${esc(host)}" placeholder="192.168.1.50"></label>
+          <label><span>Servidor${cfg.auto ? ' <span class="auto-tag">automático</span>' : ''}</span><span class="iurl-row"><input class="text-input" data-in="host" value="${esc(host)}" placeholder="192.168.1.50" ${cfg.auto ? 'readonly title="Encontrado automaticamente na rede"' : ''}><span class="iurl-auto">Automático<button class="switch ${cfg.auto ? 'on' : ''}" data-c="host-auto" role="switch" aria-checked="${!!cfg.auto}" aria-label="Endereço automático"></button></span></span></label>
           <label>Porta<input class="text-input pw-port" data-in="port" value="${esc(cfg.port || 22)}" inputmode="numeric"></label>
           <label>Usuário<input class="text-input" data-in="user" value="${esc(cfg.user || 'brunos-power')}"></label>
           <button class="pill-btn primary" data-c="test">Testar</button>
@@ -165,12 +166,12 @@ export async function powerDialog({ openTerminal } = {}) {
 
   const runTest = async (trust = '') => {
     const val = (k) => $(`[data-in="${k}"]`, d.el).value.trim();
-    const body = { host: val('host'), port: parseInt(val('port'), 10) || 22, user: val('user') || 'brunos-power', trust };
+    const body = { host: val('host'), port: parseInt(val('port'), 10) || 22, user: val('user') || 'brunos-power', trust, auto: !!cfg.auto };
     const box = $('[data-test]', d.el), btn = $('[data-c="test"]', d.el);
     box.className = 'pw-test'; box.textContent = 'Testando…'; btn.disabled = true;
     try {
       const r = await api.power.test(body);
-      cfg = { ...cfg, host: r.config.host, port: r.config.port, user: r.config.user, testedAt: r.config.testedAt, hostSetup: r.config.hostSetup };
+      cfg = { ...cfg, host: r.config.host, port: r.config.port, user: r.config.user, auto: !!r.config.auto, testedAt: r.config.testedAt, hostSetup: r.config.hostSetup };
       needsUpdate = false; charge = { ...charge, ready: true };
       drawConn(); drawCfg(); drawCharge();
       toast('Conexão funcionando', 'A chave do BrunOS foi aceita pelo servidor.');
@@ -213,6 +214,12 @@ export async function powerDialog({ openTerminal } = {}) {
       catch (err) { toastError(err, 'Não deu para verificar'); }
     } else if (c === 'charge-apply') {
       await applyCharge({ limit: chargeLimit }, t);
+    } else if (c === 'host-auto') { // Endereço automático: mudar pede um teste novo (é outro destino)
+      const typed = $('[data-in="host"]', d.el)?.value.trim();
+      if (cfg.auto) cfg.host = typed || cfg.host;
+      cfg.auto = !cfg.auto;
+      drawConn(); markDirty();
+      if (!cfg.auto) $('[data-in="host"]', d.el)?.focus();
     } else if (c === 'term') openTerminal?.();
     else if (c === 'test') runTest();
     else if (c === 'save') {

@@ -126,7 +126,9 @@ export function terminalWindow(ctx) {
   function dropScreen() { stopStream?.(); stopStream = null; ro?.disconnect(); term?.dispose(); term = null; }
 
   // ── Abas ─────────────────────────────────────────────────────────
-  const connOf = (t) => conns().find((x) => x.host && `${x.host}:${x.port || 22}` === t.addr && x.user === t.user);
+  // Endereço automático (0.40.0): a conexão do próprio servidor mostra o nome de agora (o IP muda)
+  const hostOf = (c) => (c.auto ? ctx.defaultHost || c.host : c.host);
+  const connOf = (t) => conns().find((x) => hostOf(x) && `${hostOf(x)}:${x.port || 22}` === t.addr && x.user === t.user);
   const baseTitle = (t) => { const c = connOf(t); return c?.name && conns().length > 1 ? c.name : `${t.user}@${shortAddr(t.addr)}`; };
   // duas Abas no mesmo lugar ganham número: "usuario@servidor (2)"
   const tabTitle = (t) => {
@@ -274,7 +276,7 @@ export function terminalWindow(ctx) {
     if (!btn) { view = 'loading'; dropScreen(); body.innerHTML = `<div class="term-loading">${svg('terminal')}Conectando em ${esc(`${req.user}@${req.host}`)}…</div>`; drawTabs(); }
     const size = guessSize();
     try {
-      const r = await api.term.open({ host: req.host, port: req.port, user: req.user, useKey: !!req.useKey, password: req.password || '', key: req.key || '', passphrase: req.passphrase || '', trust: req.trust || '', cols: size.cols, rows: size.rows });
+      const r = await api.term.open({ host: req.host, port: req.port, user: req.user, auto: !!req.auto, useKey: !!req.useKey, password: req.password || '', key: req.key || '', passphrase: req.passphrase || '', trust: req.trust || '', cols: size.cols, rows: size.rows });
       req.password = req.key = req.passphrase = '';
       if (!openWin) { api.term.close(r.id).catch(() => {}); return false; }
       tabs.push({ id: r.id, addr: r.addr, user: r.user, created: Date.now() });
@@ -300,7 +302,7 @@ export function terminalWindow(ctx) {
   // Conecta numa Conexão salva: com a Chave do Terminal direto; com senha, pede a senha
   function openConn(c) {
     if (!c) { showForm(); return; }
-    const base = { host: c.host, port: c.port || 22, user: c.user, save: true, method: c.method };
+    const base = { host: hostOf(c), port: c.port || 22, user: c.user, save: true, method: c.method, auto: !!c.auto };
     if (c.method === 'key') return openTab({ ...base, useKey: true });
     showForm('', base);
   }
@@ -377,7 +379,8 @@ export function terminalWindow(ctx) {
     f.onsubmit = async (e) => {
       e.preventDefault();
       const m = f.querySelector('[data-m].on').dataset.m;
-      const req = { host: f.host.value.trim(), port: +f.port.value || 22, user: f.user.value.trim(), useKey: m === 'key', password: m === 'password' ? f.password.value : '', key: m === 'paste' ? f.key.value : '', passphrase: m === 'paste' ? f.passphrase.value : '', method: m, save: f.save.checked };
+      const host = f.host.value.trim();
+      const req = { host, auto: !!prev?.auto && host === prev.host, port: +f.port.value || 22, user: f.user.value.trim(), useKey: m === 'key', password: m === 'password' ? f.password.value : '', key: m === 'paste' ? f.key.value : '', passphrase: m === 'paste' ? f.passphrase.value : '', method: m, save: f.save.checked };
       if (m === 'password' && !req.password) { f.password.focus(); return; }
       if (m === 'paste' && !req.key.trim()) { f.key.focus(); return; }
       if (await openTab(req, $('button[type=submit]', f)) && req.save) remember(req);
@@ -385,7 +388,7 @@ export function terminalWindow(ctx) {
   }
   function remember(req) {
     const list = conns();
-    let c = list.find((x) => x.host === req.host && +(x.port || 22) === +req.port && x.user === req.user);
+    let c = list.find((x) => (req.auto ? x.auto : !x.auto && x.host === req.host) && +(x.port || 22) === +req.port && x.user === req.user);
     if (!c) { c = { id: rid(), name: list.length ? `${req.user}@${req.host}` : 'Servidor', host: req.host, port: req.port, user: req.user, main: !list.some((x) => x.main) }; list.push(c); }
     c.method = req.method;
     ctx.saveSetting('termConnections', list);
@@ -417,7 +420,7 @@ export function terminalWindow(ctx) {
     </div>`;
     $('[data-c="no"]', body).onclick = () => showForm('', req);
     $('[data-c="forget"]', body).onclick = async () => {
-      try { await api.term.forget(req.host, req.port); toast('Chave esquecida', 'Confirme a nova impressão digital para conectar.'); showForm('', req); }
+      try { await api.term.forget(req.host, req.port, !!req.auto); toast('Chave esquecida', 'Confirme a nova impressão digital para conectar.'); showForm('', req); }
       catch (err) { toastError(err); }
     };
     return false;
@@ -447,7 +450,8 @@ export function terminalWindow(ctx) {
           <button class="tc-star ${c.main ? 'on' : ''}" data-c="main" title="${c.main ? 'Principal' : 'Tornar principal'}" aria-label="Principal">${svg('star')}</button>
           <input class="text-input sm tc-name" data-cf="name" value="${esc(c.name || '')}" placeholder="Nome" aria-label="Nome">
           <input class="text-input sm tc-user" data-cf="user" value="${esc(c.user)}" placeholder="usuário" aria-label="Usuário">
-          <span class="tc-at">@</span><input class="text-input sm tc-host" data-cf="host" value="${esc(c.host)}" placeholder="192.168.1.50" aria-label="Servidor">
+          <span class="tc-at">@</span><input class="text-input sm tc-host" data-cf="host" value="${esc(hostOf(c))}" placeholder="192.168.1.50" aria-label="Servidor" ${c.auto ? 'readonly title="Endereço automático: encontrado na rede, mesmo se o IP mudar"' : ''}>
+          <label class="wsw tc-auto" title="Endereço automático: para o próprio servidor, encontrado na rede mesmo se o IP mudar">Automático<button type="button" class="switch ${c.auto ? 'on' : ''}" data-c="cauto" role="switch" aria-checked="${!!c.auto}"></button></label>
           <input class="text-input sm tc-port" data-cf="port" type="number" value="${esc(portValue(c.port))}" placeholder="22" aria-label="Porta">
           <select class="text-input sm" data-cf="method" aria-label="Forma de entrar"><option value="key" ${c.method === 'key' ? 'selected' : ''}>Chave do Terminal</option><option value="password" ${c.method === 'password' ? 'selected' : ''}>Senha</option><option value="paste" ${c.method === 'paste' ? 'selected' : ''}>Colar chave</option></select>
           <button class="icon-btn danger" data-c="delconn" title="Apagar" aria-label="Apagar">${svg('trash')}</button></div>`).join('') : '<small class="hint">Nenhuma ainda: conecte uma vez marcando “Salvar nas Conexões salvas”.</small>'}</div>
@@ -490,6 +494,7 @@ export function terminalWindow(ctx) {
       };
     }
     else if (c === 'main') { list.forEach((x, i) => { x.main = i === ci; }); saveConns(); showConfig(); }
+    else if (c === 'cauto' && list[ci]) { const x = list[ci]; if (x.auto) x.host = hostOf(x); x.auto = !x.auto; saveConns(); showConfig(); }
     else if (c === 'delconn') { const was = list[ci]?.main; list.splice(ci, 1); if (was && list[0]) list[0].main = true; saveConns(); showConfig(); }
     else if (c === 'addconn') { const m = mainConn(list); list.push({ id: rid(), name: '', host: m?.host || ctx.defaultHost || '', port: 22, user: m?.user || '', method: keyInfo?.exists ? 'key' : 'password', main: !list.length }); saveConns(); showConfig(); }
     else if (c === 'addsnip') { st.termSnippets.push({ id: rid(), label: '', cmd: '', run: false }); saveSnips(); await showConfig(); $$('[data-sf="label"]', body).pop()?.focus(); }

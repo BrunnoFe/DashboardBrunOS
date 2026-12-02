@@ -15,6 +15,7 @@
 package terminal
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
@@ -142,6 +143,7 @@ type OpenRequest struct {
 	Rows       int    `json:"rows"`
 	Trust      string `json:"trust"`  // impressão digital confirmada pelo usuário
 	UseKey     bool   `json:"useKey"` // entrar com a Chave do Terminal
+	Auto       bool   `json:"auto"`   // o próprio servidor pelo Endereço automático (0.40.0)
 
 	Signer ssh.Signer `json:"-"` // a Chave do Terminal aberta (preenchida pelo handler)
 	Owner  string     `json:"-"`
@@ -153,7 +155,7 @@ func (m *Manager) Open(req OpenRequest) (*Session, error) {
 	if req.Port == 0 {
 		req.Port = 22
 	}
-	if !HostRe.MatchString(req.Host) || req.Port < 1 || req.Port > 65535 || req.User == "" || len(req.User) > 64 ||
+	if (!req.Auto && !HostRe.MatchString(req.Host)) || (req.Host != "" && !HostRe.MatchString(req.Host)) || req.Port < 1 || req.Port > 65535 || req.User == "" || len(req.User) > 64 ||
 		strings.ContainsAny(req.User, " \t\r\n:@/") || len(req.Password) > 1024 || len(req.Key) > 32<<10 {
 		return nil, ErrBadRequest
 	}
@@ -179,7 +181,7 @@ func (m *Manager) Open(req OpenRequest) (*Session, error) {
 	}
 	m.mu.Unlock()
 
-	addr := sshknown.Addr(req.Host, req.Port)
+	addr := sshknown.KnownAddr(req.Host, req.Port, req.Auto) // nome da chave guardada (no automático, não muda com o IP)
 	var auths []ssh.AuthMethod
 	if req.Signer != nil {
 		auths = append(auths, ssh.PublicKeys(req.Signer))
@@ -228,10 +230,10 @@ func (m *Manager) Open(req OpenRequest) (*Session, error) {
 	}
 	// ssh.Dial só tem prazo para a conexão TCP: um servidor que aceita e fica calado prenderia este
 	// pedido para sempre. O handshake e o login ganham prazo próprio, que sai depois de entrar.
-	nc, err := (&net.Dialer{Timeout: dialTimeout}).Dial("tcp", addr)
+	nc, where, err := sshknown.Dial(context.Background(), &net.Dialer{Timeout: dialTimeout}, sshknown.DialAddrs(req.Host, req.Port, req.Auto))
 	if err != nil {
-		slog.Info("terminal: detalhe do erro do ssh", "destino", addr, "erro", err)
-		return nil, sshknown.FriendlyDialError(err, addr)
+		slog.Info("terminal: detalhe do erro do ssh", "destino", where, "erro", err)
+		return nil, sshknown.FriendlyDialError(err, where)
 	}
 	_ = nc.SetDeadline(time.Now().Add(handshakeTimeout))
 	cc, chans, reqs, err := ssh.NewClientConn(nc, addr, cfg)
@@ -264,7 +266,14 @@ func (m *Manager) Open(req OpenRequest) (*Session, error) {
 		client.Close()
 		return nil, fmt.Errorf("o servidor não abriu o shell")
 	}
-	s := &Session{ID: newID(), Addr: addr, User: req.User, Owner: req.Owner, Created: now, client: client, sess: sess, stdin: stdin,
+	shownAddr := addr
+	if req.Auto { // na Aba aparece o nome de agora (IP atual), não o nome interno da chave guardada
+		shownAddr = where
+		if req.Host != "" {
+			shownAddr = sshknown.Addr(req.Host, req.Port)
+		}
+	}
+	s := &Session{ID: newID(), Addr: shownAddr, User: req.User, Owner: req.Owner, Created: now, client: client, sess: sess, stdin: stdin,
 		notify: make(chan struct{}, 1), lastSeen: now, checked: true}
 	go s.pump(stdout)
 	go s.pump(stderr)

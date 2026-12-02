@@ -22,6 +22,22 @@ export function portHost({ serverHost, loc, localDomain, internalIp }) {
   return internalIp || h;
 }
 
+// Endereço automático (0.40.0, decisão 75): o endereço salvo com o nome do servidor de agora (o mesmo da
+// Forma Porta). Mantém esquema, porta e caminho; sem host conhecido, devolve o salvo.
+export function autoUrl(url, host) {
+  if (!url || !host) return url || '';
+  try {
+    const u = new URL(url);
+    const h = host.includes(':') && !host.startsWith('[') ? `[${host}]` : host;
+    return `${u.protocol}//${h}${u.port ? `:${u.port}` : ''}${u.pathname === '/' ? '' : u.pathname}`;
+  } catch { return url; }
+}
+
+// Porta de um endereço (com a padrão do esquema), para comparar integrações com as sugestões.
+export function urlPort(url) {
+  try { const u = new URL(url); return u.port || (u.protocol === 'https:' ? '443' : '80'); } catch { return ''; }
+}
+
 // Endereço de cada forma ('' quando o app não tem aquela forma).
 export function accessUrls(a, host) {
   const domain = a.exposedDomain ? `https://${a.exposedDomain}` : a.localDomain ? `${a.protocol === 'http' ? 'http' : 'https'}://${a.localDomain}` : '';

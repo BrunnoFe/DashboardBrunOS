@@ -93,6 +93,8 @@ type TuyaAssist struct {
 	cfg    tuyaCloudFile
 	found  map[string]tuyaCached
 	foundT time.Time
+	// última busca na rede de cada tomada que sumiu (tuyarelocate.go, 0.40.0)
+	relocTried map[string]time.Time
 }
 
 // NewTuyaAssist lê a credencial guardada (se houver).
