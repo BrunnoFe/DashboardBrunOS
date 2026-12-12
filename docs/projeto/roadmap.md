@@ -15,7 +15,8 @@ de 24 a 26/11 e a revisão de segurança de 19/11 estão completos.
 **0.40.0 (02/12/2026, Endereço automático, decisão 75)**: no servidor real o IP atual vinha do DNS visto do
 container, que respondia o IP antigo (integrações, SSH e tomadas continuaram quebrados; aviso invertido).
 
-**0.40.1 (12/12/2026, decisão 76): IP atual lido das placas de rede do servidor; falta o Bruno testar.**
+**0.40.1 (12/12/2026, decisão 76): IP atual lido das placas de rede do servidor; lançada (imagem
+publicada, loja PR #57 mesclado); falta o Bruno testar.**
 Conferir: Configurações → Sistema → Placa de rede do servidor mostra a placa e o IP novo; o aviso invertido
 some; integrações, Terminal e Energia voltam; as tomadas são reencontradas na faixa nova; limpar "Servidor
 na forma Porta". Depois: instalar o comando `rede` do diagnóstico (`docs/privado/acesso-diagnostico.txt`) e
