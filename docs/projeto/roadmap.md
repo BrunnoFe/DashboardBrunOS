@@ -12,10 +12,14 @@ celular (390 px), com prints.
 Entregue e testado no servidor: tudo até a 0.39.0 (o Bruno confirmou em 26/11/2026: "Deu certo!"). Os planos
 de 24 a 26/11 e a revisão de segurança de 19/11 estão completos.
 
-**0.40.0 (02/12/2026, Endereço automático, decisão 75): lançada (imagem publicada, loja PR #56 mesclado);
-falta o Bruno testar no servidor.** Conferir:
-o sino avisa do IP antigo do Runtipi; status dos apps e integrações voltam; as integrações, a Energia e as
-Conexões salvas do Terminal aparecem com o rótulo "automático"; a tomada é reencontrada sozinha.
+**0.40.0 (02/12/2026, Endereço automático, decisão 75)**: no servidor real o IP atual vinha do DNS visto do
+container, que respondia o IP antigo (integrações, SSH e tomadas continuaram quebrados; aviso invertido).
+
+**0.40.1 (12/12/2026, decisão 76): IP atual lido das placas de rede do servidor; falta o Bruno testar.**
+Conferir: Configurações → Sistema → Placa de rede do servidor mostra a placa e o IP novo; o aviso invertido
+some; integrações, Terminal e Energia voltam; as tomadas são reencontradas na faixa nova; limpar "Servidor
+na forma Porta". Depois: instalar o comando `rede` do diagnóstico (`docs/privado/acesso-diagnostico.txt`) e
+achar de onde o container tira o IP antigo do domínio local.
 
 ## Próxima conversa (combinada em 24/11/2026, ainda sem versão)
 

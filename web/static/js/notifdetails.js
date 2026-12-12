@@ -26,6 +26,20 @@ const DETAILS = {
     why: 'O servidor mudou de IP (troca de roteador, por exemplo), mas o Runtipi ainda guarda o antigo. O BrunOS já se ajustou sozinho: apps, integrações e desligamento seguro continuam funcionando.',
     todo: 'Para os botões do próprio Runtipi abrirem certo, troque o IP em Runtipi → Configurações. Depois disso este aviso some sozinho.',
   },
+  // 0.40.1 (decisão 76): o BrunOS lê o IP nas placas de rede do servidor e confere o resto contra ele
+  'server-dns': {
+    why: 'O BrunOS lê o IP direto das placas de rede do servidor, então ele mesmo continua funcionando. Mas o DNS que o servidor usa ainda responde o endereço antigo para o domínio local, e outros apps e aparelhos que perguntam a esse DNS podem abrir o lugar errado.',
+    todo: 'Confira a regra do domínio no AdGuard (Filtros → Reescritas de DNS), o arquivo /etc/hosts do servidor e o DNS configurado no roteador. Depois de corrigir, este aviso some sozinho em até 2 minutos.',
+  },
+  'server-iface': {
+    why: 'Em Configurações você escolheu uma placa de rede para o BrunOS tirar o IP do servidor, e ela está sem IP agora (cabo solto, Wi-Fi desligado ou o nome da placa mudou). Enquanto isso o BrunOS usa a placa que leva ao roteador.',
+    todo: 'Confira a placa no servidor, ou volte para "Automática" em Configurações → Sistema → Placa de rede do servidor. Quando ela voltar a ter IP, este aviso some sozinho.',
+  },
+  'server-host-stale': {
+    why: 'O campo "Servidor na forma Porta" tem um IP escrito à mão que não é mais do servidor (a rede mudou). Os apps abertos pela porta tentam esse IP antigo e não abrem.',
+    todo: 'Deixe o campo vazio: assim o BrunOS usa o mesmo nome que você usou para abrir ele e segue o servidor sozinho nas próximas trocas de rede.',
+    action: { label: 'Limpar o campo', act: 'clear-serverhost' },
+  },
   'disk-full': {
     why: 'Um disco está quase sem espaço. Disco cheio faz apps travarem e pode estragar arquivos que estavam sendo gravados.',
     todo: 'Apague ou mova arquivos grandes (a lixeira do Arquivos também ocupa espaço até ser esvaziada).',

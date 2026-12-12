@@ -6,6 +6,11 @@
 import { esc, openDialog } from './ui.js';
 
 export const NOVIDADES = [
+  { v: '0.40.1', date: '2026-12-12', items: [
+    { t: 'O IP certo, direto do servidor', d: 'O BrunOS agora pergunta o IP às próprias placas de rede do servidor, em vez de confiar no que o DNS responde. Depois de trocar de roteador, integrações, terminal e tomadas voltam a funcionar sozinhos.' },
+    { t: 'O sino conta quando o IP muda', d: 'Ele avisa a troca uma vez e passa para o automático o que estava salvo com o IP antigo. Se algum lugar ainda tiver o IP velho (Runtipi, AdGuard ou o campo "Servidor na forma Porta"), o sino mostra onde.' },
+    { t: 'Escolha a placa de rede', d: 'Servidor com cabo e Wi-Fi? Em Configurações → Sistema dá para escolher de qual placa sai o IP. O normal é deixar em Automática.' },
+  ] },
   { v: '0.40.0', date: '2026-12-02', items: [
     { t: 'Trocou de roteador? Tudo continua', d: 'O BrunOS agora encontra o servidor sozinho, mesmo quando o IP muda. Apps, integrações, desligamento seguro e terminal seguem funcionando.' },
     { t: 'Endereço automático', d: 'Nas integrações, na Energia e nas conexões do Terminal aparece o rótulo "automático". Se o app estiver em outro computador, é só desligar o interruptor e digitar o endereço.' },

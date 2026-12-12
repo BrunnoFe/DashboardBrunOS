@@ -171,6 +171,12 @@ O IP do servidor que o Runtipi guardou nas configurações dele. Não muda sozin
 isso pode ficar velho; o BrunOS avisa quando ele não bate com o IP atual do servidor.
 _Evite_: IP local (sem dizer de quem), IP interno
 
+**IP atual** (do servidor):
+O IP que o servidor tem agora na rede de casa, lido das próprias placas de rede dele (a que leva ao
+roteador). É a verdade sobre onde o servidor está; o IP do Runtipi e o que o domínio local responde são
+conferidos contra ele, e o BrunOS avisa quando algum deles ficou velho.
+_Evite_: IP do DNS, IP do server.lan, IP interno
+
 **Ícone guardado**:
 Ícone de app que fica salvo no servidor e aparece mesmo sem internet: um que você enviou ou um do
 catálogo do dashboardicons.com, baixado uma vez quando foi escolhido.

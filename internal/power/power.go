@@ -112,6 +112,22 @@ func (m *Monitor) MigrateAuto(self func(host string, port int) bool, adopt func(
 	return changed, m.writeConfigLocked(c)
 }
 
+// AutoFor liga o automático no desligamento seguro se o host salvo é este servidor por self, a qualquer
+// momento (0.40.1: a cada troca de IP, com self = "é o IP antigo"). Só grava se mudou.
+func (m *Monitor) AutoFor(self func(host string, port int) bool, adopt func(from, to string)) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	c := m.cfg
+	if c.Auto || c.Host == "" || !self(c.Host, c.Port) {
+		return false, nil
+	}
+	c.Auto = true
+	if adopt != nil {
+		adopt(sshknown.Addr(c.Host, c.Port), sshknown.Addr(sshknown.AutoName, c.Port))
+	}
+	return true, m.writeConfigLocked(c)
+}
+
 type Outage struct {
 	Start    int64  `json:"start"`
 	End      int64  `json:"end"` // 0 = ainda na bateria

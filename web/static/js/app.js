@@ -19,7 +19,7 @@ import { mountNotes, noteFocus, restoreNoteFocus, noteChanged, deleteNote, refre
 import * as wins from './windows.js';
 import { appWindow } from './appwindow.js';
 import { parseIconInput, cdnIcon, ICON_ACCEPT, ICON_MAX } from './icons.js';
-import { brunosForm, portHost, accessUrls, formStatus, pickForm } from './access.js';
+import { brunosForm, portHost, accessUrls, formStatus, pickForm, staleServerHost } from './access.js';
 import { SCALE, scaleOf, scalePct, scaleMin, setScale, applyScale } from './scale.js';
 import {
   $, $$, esc, html, clamp, fmt, fmtBytes, fmtRate, fmtDuration, debounce, on, emit, svg, folderSVG,
@@ -849,7 +849,13 @@ setNotifActions({
   'cancel-power': () => cancelPowerManual(),
   powerPending: () => powerPending(),
   reboot: () => powerAction('reiniciar'),
+  'clear-serverhost': () => { clearServerHost(); refreshSettings(); },
 });
+// 0.40.1: "Servidor na forma Porta" volta ao automático (o servidor fecha o aviso do sino ao gravar)
+function clearServerHost() {
+  set().serverHost = ''; save(); renderApps();
+  toast('Pronto', 'O servidor na forma Porta voltou ao automático: o BrunOS segue o servidor sozinho.');
+}
 setInterval(() => { if (!document.hidden && S.desktopReady && !document.body.classList.contains('is-locked')) refreshEnergy(); }, 60000);
 setInterval(() => { if (S.desktopReady && !document.body.classList.contains('is-locked')) refreshUpdates(); }, 3600e3);
 // widgets com métricas de internet: o servidor mede a cada minuto; aqui só busca o resultado
@@ -1811,7 +1817,11 @@ function settingsRows() {
       ctrl: `<div class="seg">${[['visible', 'Sempre visível'], ['auto', 'Esconde sozinha'], ['above', 'App acima da dock']].map(([k, l]) => `<button class="${(st.dockWithMax || 'auto') === k ? 'on' : ''}" data-dockmax="${k}">${l}</button>`).join('')}</div>` },
     { group: 'Apps', cat: 'apps', icon: 'globe', title: 'Forma de acesso dos apps', desc: `Automático: os apps abrem do mesmo jeito que você abriu o BrunOS (agora, ${brunosForm(location) === 'domain' ? 'pelo domínio' : 'pela porta'}) e trocam para o outro se esse não estiver funcionando. Domínio = app.${esc(S.tipi.localDomain || 'server.lan')}; Porta = ${esc(serverHost())}:porta`, ctrl: `<div class="seg">${[['auto', 'Automático'], ['domain', 'Domínio'], ['port', 'Porta']].map(([k, l]) => `<button class="${st.urlMode === k ? 'on' : ''}" data-urlmode="${k}">${l}</button>`).join('')}</div>` },
     { group: 'Apps', cat: 'apps', icon: 'box', title: 'Endereço do Runtipi', desc: `Usado pelo ícone Runtipi do dock e pela Loja (tela de instalar). Vazio = ${esc(runtipiAuto())}`, ctrl: `<input class="text-input" data-input="runtipiUrl" value="${esc(st.runtipiUrl || '')}" placeholder="${esc(runtipiAuto().replace(/^https?:\/\//, ''))}" aria-label="Endereço do Runtipi">` },
-    { group: 'Apps', cat: 'apps', icon: 'network', title: 'Servidor na forma Porta', desc: `Vazio = o mesmo nome que você usou para abrir o BrunOS (agora, ${esc(portHost({ loc: location, localDomain: S.tipi.localDomain, internalIp: S.tipi.internalIp }) || '—')})`, ctrl: `<input class="text-input" data-input="serverHost" value="${esc(st.serverHost)}" placeholder="${esc(S.tipi.internalIp || '192.168.1.50')}" aria-label="Servidor">` },
+    (() => { // 0.40.1: um IP escrito à mão fica velho na troca de rede; o BrunOS avisa e oferece limpar
+      const old = staleServerHost(st.serverHost, S.tipi.serverIps);
+      return { group: 'Apps', cat: 'apps', icon: 'network', title: 'Servidor na forma Porta', desc: `Vazio = o mesmo nome que você usou para abrir o BrunOS (agora, ${esc(portHost({ loc: location, localDomain: S.tipi.localDomain, internalIp: S.tipi.internalIp }) || '—')})${old ? ` · <b class="addr-warn">${esc(old)} não é mais o IP do servidor${S.tipi.internalIp ? ` (agora ${esc(S.tipi.internalIp)})` : ''}: deixe vazio para o BrunOS seguir sozinho</b>` : ''}`,
+        ctrl: `<input class="text-input" data-input="serverHost" value="${esc(st.serverHost)}" placeholder="${esc(S.tipi.internalIp || '192.168.1.50')}" aria-label="Servidor">${old ? `<button class="pill-btn" data-act="clear-serverhost">Limpar</button>` : ''}` };
+    })(),
     { group: 'Apps', cat: 'apps', icon: 'link', title: 'Integrações', desc: `Conecte seus apps ao BrunOS: widgets com os dados deles, avisos no sino, a pasta do Nextcloud no Arquivos e ações como pausar. Agora: ${(S.integrations || []).length ? `${S.integrations.length} ${S.integrations.length === 1 ? 'conectada' : 'conectadas'}` : 'nenhuma'}`, ctrl: `<button class="pill-btn" data-act="integrations">${svg('link')}Abrir Integrações</button>` },
     { group: 'Apps', cat: 'apps', icon: 'pin', title: 'Ícones e apps no dock', desc: 'Marque os ícones do sistema que ficam no dock (Configurações sempre fica) e os apps fixados, que aparecem depois do divisor na ordem em que você marca. Vale para todos os aparelhos', ctrl: dockPickerBtn() },
     { group: 'Apps', cat: 'apps', icon: 'link', title: 'Atalhos personalizados', desc: 'Sites e serviços que não estão no Runtipi (roteador, impressora, outros servidores)', ctrl: `<button class="pill-btn" data-act="add-link">${svg('plus')}Adicionar</button>` },
@@ -1851,6 +1861,13 @@ function settingsRows() {
         <label class="win-lim">Celular <select class="text-input sm" data-select="winLimitMobile" aria-label="Limite no celular">${[1, 2, 3, 4, 5, 6, 8].map((v) => `<option value="${v}" ${(st.winLimitMobile ?? 5) === v ? 'selected' : ''}>${v}</option>`).join('')}</select></label>` },
     { group: 'Sistema', cat: 'system', icon: 'folder', title: 'Pastas do gerenciador', desc: S.roots.length ? esc(S.roots.map((r) => r.name + (r.readOnly ? ' (só leitura)' : '')).join(' · ')) : 'Nenhuma pasta montada em /files', ctrl: `<button class="pill-btn" data-act="map-disks">${svg('disks')}Mapear discos</button>` },
     { group: 'Sistema', cat: 'system', icon: 'shield', title: 'Endereços aceitos', desc: `O BrunOS só abre pelo IP, por nomes da rede de casa (.local, .lan, domínio do Runtipi) e pelo domínio do app no Runtipi. ${typeof st.allowedHosts === 'string' && st.allowedHosts.trim() ? `Também: ${esc(st.allowedHosts.trim())}` : 'Outro endereço (ex.: um domínio seu) precisa entrar aqui'}`, ctrl: `<button class="pill-btn" data-act="hosts">Editar</button>` },
+    ...((S.tipi.ifaces?.length || st.serverIface) ? [(() => { // 0.40.1 (decisão 76): de onde sai o IP atual
+      const ifs = S.tipi.ifaces || [], pin = st.serverIface || '', auto = ifs.find((f) => f.default) || ifs[0];
+      const opts = [['', `Automática${auto ? ` (${auto.name} · ${auto.ip})` : ''}`], ...[...new Map(ifs.map((f) => [f.name, f])).values()].map((f) => [f.name, `${f.name} · ${f.ip}`])];
+      if (pin && !ifs.some((f) => f.name === pin)) opts.push([pin, `${pin} (sem IP agora)`]);
+      return { group: 'Sistema', cat: 'system', icon: 'network', title: 'Placa de rede do servidor', desc: `De onde o BrunOS tira o IP do servidor${S.tipi.internalIp ? ` (agora, ${esc(S.tipi.internalIp)})` : ''}. Automática: a placa que leva ao roteador, e o BrunOS segue sozinho quando o IP muda. Escolha outra só se o servidor tiver mais de uma${S.tipi.ifaceMissing ? ` · <b class="addr-warn">${esc(S.tipi.ifaceMissing)} está sem IP: usando a automática até ela voltar</b>` : ''}`,
+        ctrl: `<select class="text-input sm" data-iface aria-label="Placa de rede do servidor">${opts.map(([v, l]) => `<option value="${esc(v)}" ${v === pin ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>` };
+    })()] : []),
     { group: 'Sistema', cat: 'system', icon: 'globe', title: 'Monitor de internet', desc: 'A cada minuto mede a latência até a Cloudflare, Google e Quad9 e avisa no sino quando a internet cai e volta. Mostre no widget Internet', ctrl: sw('netMonitor', 'Monitor de internet') },
     { group: 'Sistema', cat: 'system', icon: 'disks', title: 'Previsão de disco cheio', desc: 'Mostra em Uso ao vivo quando cada disco deve encher, pelo ritmo das últimas semanas, e avisa no sino se faltar menos de 30 dias', ctrl: sw('diskForecast', 'Previsão de disco cheio') },
     { group: 'Sistema', cat: 'system', icon: 'clock', title: 'Cópias das preferências', desc: 'O servidor guarda uma cópia por dia (últimos 14 dias) de widgets, páginas, dock e aparência. Volte para uma delas se algo se perder', ctrl: `<button class="pill-btn" data-act="backups">Ver cópias</button>` },
@@ -1990,6 +2007,7 @@ function wireSettings(body) {
       else if (a === 'updates') { closeSheet(); setTimeout(showUpdates, 230); }
       else if (a === 'os-list') osUpdatesDialog();
       else if (a === 'backups') backupsDialog();
+      else if (a === 'clear-serverhost') { clearServerHost(); redraw(); }
       else if (a === 'hosts') {
         promptDialog('Endereços aceitos', { label: 'Outros endereços (separe com vírgula)', value: typeof st.allowedHosts === 'string' ? st.allowedHosts : '', placeholder: 'painel.meudominio.com.br', okLabel: 'Salvar', select: false,
           text: 'Proteção contra sites maliciosos que se passam pelo BrunOS (DNS rebinding). O IP do servidor e os nomes da rede de casa sempre funcionam, então um erro aqui não tranca você para fora.' })
@@ -2022,6 +2040,10 @@ function wireSettings(body) {
       applyPrefs();
     } else if (t.matches('[data-upd-every]')) { // guardado pelo servidor das atualizações (updates.json)
       try { S.updates = await api.updates.setEvery(t.value); toast('Frequência salva', t.selectedOptions[0]?.textContent || ''); } catch (err) { toastError(err); }
+    } else if (t.matches('[data-iface]')) { // lido pelo servidor (Endereço automático): o IP novo aparece em instantes
+      set().serverIface = t.value; save();
+      toast('Placa de rede salva', t.value ? `O BrunOS passa a usar o IP da placa ${t.value}.` : 'O BrunOS volta a usar a placa que leva ao roteador.');
+      setTimeout(() => loadApps().then(refreshSettings), 2500);
     } else if (t.matches('[data-select]')) {
       set()[t.dataset.select] = +t.value; save(); // termIdleMin é lido pelo servidor (settings.json)
     } else if (t.matches('[data-hue-range]')) {

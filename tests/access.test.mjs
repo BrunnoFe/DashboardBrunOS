@@ -1,7 +1,20 @@
 // Formas de acesso (0.26.0): o Automático segue o endereço usado para abrir o BrunOS.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { brunosForm, portHost, accessUrls, formStatus, pickForm, autoUrl, urlPort } from '../web/static/js/access.js';
+import { brunosForm, portHost, accessUrls, formStatus, pickForm, autoUrl, urlPort, staleServerHost } from '../web/static/js/access.js';
+
+// 0.40.1: IP escrito à mão em "Servidor na forma Porta" que não é mais do servidor
+test('IP antigo em Servidor na forma Porta', () => {
+  const ips = ['192.168.0.20', '172.17.0.1'];
+  assert.equal(staleServerHost('192.168.1.50', ips), '192.168.1.50'); // trocou de roteador
+  assert.equal(staleServerHost(' 192.168.1.50:8080 ', ips), '192.168.1.50');
+  assert.equal(staleServerHost('192.168.0.20', ips), ''); // ainda é do servidor
+  assert.equal(staleServerHost('server.lan', ips), ''); // nome não fica velho
+  assert.equal(staleServerHost('', ips), '');
+  assert.equal(staleServerHost('8.8.8.8', ips), ''); // fora de casa: não dá palpite
+  assert.equal(staleServerHost('192.168.1.50', []), ''); // sem as placas para conferir
+  assert.equal(staleServerHost('192.168.1.50', undefined), '');
+});
 
 const L = (hostname, port = '') => ({ hostname, port });
 const app = (extra = {}) => ({ port: 8384, localDomain: 'syncthing.server.lan', protocol: 'https', ...extra });

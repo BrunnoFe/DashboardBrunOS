@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
@@ -92,6 +93,7 @@ func (s *server) hSettingsPut(w http.ResponseWriter, r *http.Request) {
 	}
 	s.integ.SetUsage(m) // os widgets dizem quais integrações precisam ser buscadas
 	s.hostsChanged()    // "Endereços aceitos" pode ter mudado
+	s.addrKick(old, m)  // placa de rede escolhida ou "Servidor na forma Porta" pode ter mudado
 	writeJSON(w, 200, map[string]bool{"ok": true})
 }
 
@@ -190,5 +192,20 @@ func (s *server) hSettingsRestore(w http.ResponseWriter, r *http.Request) {
 	}
 	s.integ.SetUsage(m)
 	s.hostsChanged()
+	s.addrKick(nil, m)
 	writeJSON(w, 200, map[string]bool{"ok": true})
+}
+
+// addrKick pede uma descoberta do Endereço automático quando a placa escolhida ou o "Servidor na forma
+// Porta" mudaram (o aviso do sino fecha logo depois de limpar o campo). old nil = mudou tudo.
+func (s *server) addrKick(old, m map[string]any) {
+	if s.addr == nil {
+		return
+	}
+	for _, k := range []string{settingIface, settingSrvHost} {
+		if old == nil || fmt.Sprint(old[k]) != fmt.Sprint(m[k]) { // Sprint: o valor pode não ser comparável
+			s.addr.Kick()
+			return
+		}
+	}
 }

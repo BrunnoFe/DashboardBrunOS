@@ -22,6 +22,17 @@ export function portHost({ serverHost, loc, localDomain, internalIp }) {
   return internalIp || h;
 }
 
+// 0.40.1 (decisão 76): o IP escrito em "Servidor na forma Porta" quando é um IP de casa que não é mais do
+// servidor (serverIps vem das placas de rede dele). "" = tudo certo, vazio, nome (server.lan) ou sem as
+// placas para conferir.
+export function staleServerHost(h, serverIps) {
+  const v = String(h || '').trim().replace(/:\d+$/, '');
+  if (!serverIps?.length || !/^\d{1,3}(\.\d{1,3}){3}$/.test(v)) return '';
+  const [a, b] = v.split('.').map(Number);
+  const casa = a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168);
+  return casa && !serverIps.includes(v) ? v : '';
+}
+
 // Endereço automático (0.40.0, decisão 75): o endereço salvo com o nome do servidor de agora (o mesmo da
 // Forma Porta). Mantém esquema, porta e caminho; sem host conhecido, devolve o salvo.
 export function autoUrl(url, host) {

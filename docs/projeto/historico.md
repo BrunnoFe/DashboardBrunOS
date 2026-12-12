@@ -373,6 +373,18 @@ pedidos por um nome fora dos "domínios confiáveis", então o portão do Docker
 ar", mas não para as integrações; um `power.json` antigo herda os padrões do `DefaultConfig` nos campos que
 não tem, então o padrão "automático" de instalação nova fica fora dele (`freshConfig`).
 
+## 0.40.1 (12/12/2026): IP lido das placas de rede
+No servidor real a 0.40.0 não resolveu: de dentro do container, o `server.lan` ainda respondia o IP antigo
+(o AdGuard e o DNS da casa já estavam certos), então as integrações, o segundo endereço do SSH, a busca da
+tomada e a sugestão da Energia continuaram no IP velho, e o aviso do sino saiu invertido ("o servidor agora
+está no IP antigo"). Agora (decisão 76) o IP atual vem das placas de rede do servidor (`/proc/1/net` do
+servidor, que já era montado), com a placa escolhível em Configurações; o DNS só confere e vira aviso
+quando ficou velho. A troca de IP é guardada em `/data/server-addr.json` e notada mesmo com o servidor
+desligado; a cada troca, o que estava salvo com o IP antigo passa para o automático. O campo "Servidor na
+forma Porta" com IP antigo ganha aviso e botão "Limpar". Lições: o DNS visto de dentro de um container é
+outro caminho que o do navegador e pode ficar velho sem ninguém perceber; testar com um IP antigo de
+verdade (aviso invertido) teria mostrado o defeito; IPs reais da casa nunca nos testes.
+
 ## Resumo do roadmap antigo (itens feitos, por letra)
 A (apps), B (energia), C1 (central de notificações), D (discos), E (apps: logs, ligar/parar, pastas, páginas,
 atualizações, backup), F (arquivos), G (monitoramento), H3 (login novo), I1/I3 (WatchYourLAN, Tailscale,

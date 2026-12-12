@@ -4,6 +4,10 @@ import { emit, promptDialog } from './ui.js';
 import { demoAllowed, withKey } from './safe.js';
 import { cdnIcon, ICON_MAX } from './icons.js';
 
+// Runtipi do modo demonstração (0.40.1: com as placas de rede do servidor, para Configurações)
+const DEMO_TIPI = { found: true, localDomain: 'server.lan', internalIp: '192.168.1.50', serverIps: ['192.168.1.50', '192.168.1.51', '172.17.0.1'],
+  ifaces: [{ name: 'eth0', ip: '192.168.1.50', default: true }, { name: 'wlan0', ip: '192.168.1.51', default: true }] };
+
 const lsGet = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
 const lsSet = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch { /* sem storage: só não retoma depois de recarregar */ } };
 
@@ -1065,8 +1069,8 @@ function makeDemo() {
       { pid: 3377, name: 'backup', cmd: 'rclone sync /mnt/disco1 remoto: --password=••••', masked: true, user: 'usuario', cpu: 0.1, mem: 30e6, memPct: 0.4, threads: 6 },
     ].map((p) => ({ ppid: 1, state: 'S', ...p })) }, 300),
     processCmd: (pid) => wait({ pid: Number(pid), cmd: 'rclone sync /mnt/disco1 remoto: --password=exemplo-de-senha' }, 200),
-    system: () => wait({ info: { hostname: 'server', os: 'Ubuntu 24.04 LTS', kernel: '6.8.0', cpuModel: 'Intel(R) Core(TM) i5 (demonstração)', cores: 2, arch: 'amd64' }, runtipi: { found: true, localDomain: 'server.lan', internalIp: '192.168.1.50' }, docker: true, dockerActions: false, version: 'demo', startedAt: now - 7200, maxUploadGB: 50 }),
-    apps: () => wait({ apps: apps.map((a) => ({ ...a, update: { 'plex:migrated': { urn: 'plex:migrated', id: 'plex', store: 'migrated', name: 'Plex', installed: '1.41.2', available: '1.42.1' }, 'immich:migrated': { urn: 'immich:migrated', id: 'immich', store: 'migrated', name: 'Immich', installed: 'v2.1.0', available: 'v2.2.0' } }[a.urn] })), runtipi: { found: true, localDomain: 'server.lan', internalIp: '192.168.1.50' }, docker: true, dockerActions: false }),
+    system: () => wait({ info: { hostname: 'server', os: 'Ubuntu 24.04 LTS', kernel: '6.8.0', cpuModel: 'Intel(R) Core(TM) i5 (demonstração)', cores: 2, arch: 'amd64' }, runtipi: DEMO_TIPI, docker: true, dockerActions: false, version: 'demo', startedAt: now - 7200, maxUploadGB: 50 }),
+    apps: () => wait({ apps: apps.map((a) => ({ ...a, update: { 'plex:migrated': { urn: 'plex:migrated', id: 'plex', store: 'migrated', name: 'Plex', installed: '1.41.2', available: '1.42.1' }, 'immich:migrated': { urn: 'immich:migrated', id: 'immich', store: 'migrated', name: 'Immich', installed: 'v2.1.0', available: 'v2.2.0' } }[a.urn] })), runtipi: DEMO_TIPI, docker: true, dockerActions: false }),
     usage: () => wait([{ urn: '', name: 'Runtipi (sistema)', project: 'runtipi', cpu: 1.2 + Math.random(), memory: 420e6 }, ...apps.filter((a) => a.state === 'running').map((a) => ({ urn: a.urn, name: a.name, project: a.project, cpu: Math.random() * 3, memory: 20e6 + Math.random() * 600e6 }))].sort((a, b) => b.cpu - a.cpu), 200),
     restart: () => Promise.reject(new Error('Indisponível na demonstração')),
     app: (() => {

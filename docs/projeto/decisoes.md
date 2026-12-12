@@ -294,6 +294,24 @@ narrativa de cada versão está em `historico.md`; a versão longa deste arquivo
     parar de responder, procura na faixa da rede do servidor quem atende com o mesmo ID e chave local (no
     máximo a cada 30 min). Recusados: palavra mágica "servidor" no campo de endereço (o Bruno prefere ver o
     endereço de verdade), só avisar e corrigir à mão, e reescrever os IPs em tudo quando a rede muda.
+76. **IP atual lido das placas de rede do servidor, não do DNS** (0.40.1, combinado com o Bruno em
+    12/12/2026; revê 75 b e d). A 0.40.0 quebrou na prática: de dentro do container o domínio local ainda
+    respondia o IP antigo, então integrações, teste de janela, SSH, busca da tomada e o aviso do sino
+    (invertido) usavam o endereço velho, mesmo com o Runtipi e o DNS da casa já corrigidos. (a) **IP atual =
+    a placa que leva ao roteador**, lida em `/proc/1/net/route` + `fib_trie` do servidor (o `/proc` do
+    servidor já era montado para o widget de rede; nada de permissão nova). Docker, VPN e loopback ficam de
+    fora; numa placa com dois IPs vale o da faixa do roteador. O DNS fica só como plano B (sem as placas:
+    fora do container, testes). (b) **Placa escolhida em Configurações** (padrão Automática); se ela sumir,
+    vale a automática e o sino avisa até ela voltar. (c) **O resto é conferido contra o IP atual**: IP do
+    Runtipi que não é mais do servidor, domínio local que responde outro IP e IP antigo escrito em "Servidor
+    na forma Porta" viram avisos que somem sozinhos (o último com botão "Limpar o campo"). (d) **Conversão a
+    cada troca de IP**, não só uma vez: o último IP fica em `/data/server-addr.json`; ao notar a troca
+    (mesmo com o servidor desligado durante a troca de roteador), avisa uma vez e passa para o automático o
+    que estava salvo com o IP antigo exato. Sem arquivo (vindo da 0.40.0), o IP do Runtipi conta como o
+    anterior se não for mais do servidor. Trocar a placa escolhida não conta como troca de IP. Recusados:
+    continuar pelo DNS conferindo melhor (o DNS visto do container é outro caminho que o do navegador e pode
+    ficar velho sem ninguém perceber) e repetir a regra "IP que não responde + porta que responde aqui" a cada
+    ligada (converteria aparelhos desligados, como um Raspberry, por engano).
 
 ## Loja, Garimpo, instalação
 

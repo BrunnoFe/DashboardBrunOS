@@ -58,6 +58,19 @@ type Info struct {
 	RuntipiIP string `json:"runtipiIp,omitempty"`
 	IPStale   bool   `json:"ipStale,omitempty"`
 	Reach     string `json:"-"` // por onde o BrunOS chega ao servidor por dentro (checagens, integrações)
+	// 0.40.1 (decisão 76): o IP atual sai das placas de rede do servidor. ServerIPs são todos os IPs dele
+	// (a tela confere se um endereço salvo ainda é do servidor); Ifaces, as placas que dá para escolher em
+	// Configurações; IfaceMissing, a placa escolhida que está sem IP.
+	ServerIPs    []string   `json:"serverIps,omitempty"`
+	Ifaces       []NetIface `json:"ifaces,omitempty"`
+	IfaceMissing string     `json:"ifaceMissing,omitempty"`
+}
+
+// NetIface é uma placa de rede do servidor (Endereço automático).
+type NetIface struct {
+	Name    string `json:"name"`
+	IP      string `json:"ip"`
+	Default bool   `json:"default,omitempty"` // leva ao roteador
 }
 
 type Discoverer struct {

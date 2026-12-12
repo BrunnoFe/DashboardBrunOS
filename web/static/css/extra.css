@@ -1724,7 +1724,7 @@ i.wn-box { font-style: normal; }
 .ai-update > .svg { font-size: 18px; }
 .ai-update span { display: flex; flex-direction: column; }
 .ai-update small { font-size: 12px; opacity: .7; }
-.os-reboot { color: #ffd27a; }
+.os-reboot, .addr-warn { color: #ffd27a; }
 .os-pkgs { max-height: 220px; overflow: auto; }
 @media (max-width: 640px) { .en-cells { grid-template-columns: 1fr 1fr; } }
 

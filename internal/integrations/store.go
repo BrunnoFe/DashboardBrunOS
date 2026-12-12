@@ -192,6 +192,24 @@ func (s *Store) MigrateAuto(self func(host string, port int) bool) (int, error) 
 	if s.version >= fileVersion {
 		return 0, nil
 	}
+	n := s.autoLocked(self)
+	s.version = fileVersion
+	return n, s.saveLocked()
+}
+
+// AutoFor liga o Endereço automático nas integrações que self reconhece como este servidor, a qualquer
+// momento (0.40.1: a cada troca de IP, com self = "é o IP antigo"). Só grava se algo mudou.
+func (s *Store) AutoFor(self func(host string, port int) bool) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	n := s.autoLocked(self)
+	if n == 0 {
+		return 0, nil
+	}
+	return n, s.saveLocked()
+}
+
+func (s *Store) autoLocked(self func(host string, port int) bool) int {
 	n := 0
 	for i, it := range s.list {
 		if it.Auto || it.URL == "" {
@@ -210,8 +228,7 @@ func (s *Store) MigrateAuto(self func(host string, port int) bool) (int, error) 
 			n++
 		}
 	}
-	s.version = fileVersion
-	return n, s.saveLocked()
+	return n
 }
 
 // List devolve uma cópia, por nome.
